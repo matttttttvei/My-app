@@ -1,10 +1,10 @@
-import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import * as THREE from './vendor/three.module.min.js';
+import * as CANNON from './vendor/cannon-es.js';
+import { GLTFLoader } from './vendor/GLTFLoader.js';
+import { DRACOLoader } from './vendor/DRACOLoader.js';
 
-const FERRARI_GLB_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf/ferrari.glb';
-const DRACO_DECODER_PATH = 'https://www.gstatic.com/draco/versioned/decoders/1.5.6/';
+const FERRARI_GLB_URL = './models/ferrari.glb';
+const DRACO_DECODER_PATH = './vendor/draco/';
 
 export const VEHICLE_SPECS = {
   ferrari: {
@@ -472,34 +472,38 @@ export class DeformableVehicle {
 
     const paintMat = new THREE.MeshPhysicalMaterial({
       color: this.spec.bodyColor,
-      map: isSedan ? createCrashTestDecalTexture('#f59e0b') : null,
-      metalness: isGT ? 0.55 : 0.35,
-      roughness: isGT ? 0.18 : 0.28,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      map: isSedan ? createCrashTestDecalTexture('#e68a00') : null,
+      metalness: isGT ? 0.45 : 0.28,
+      roughness: isGT ? 0.22 : 0.3,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 0.75,
     });
     const trimMat = new THREE.MeshStandardMaterial({
       color: this.spec.accentColor,
-      roughness: 0.5,
-      metalness: 0.4,
+      roughness: 0.55,
+      metalness: 0.35,
+      envMapIntensity: 0.6,
     });
     const chromeMat = new THREE.MeshStandardMaterial({
-      color: 0xe5e7eb,
-      roughness: 0.15,
-      metalness: 0.95,
+      color: 0xb8c0cc,
+      roughness: 0.22,
+      metalness: 0.85,
+      envMapIntensity: 0.85,
     });
-    this.intactGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0f172a,
-      metalness: 0.15,
-      roughness: 0.06,
-      transmission: 0.45,
+    // Crisp dark tinted automotive glass (no transmission pass that creates a milky white film!)
+    this.intactGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1220,
+      metalness: 0.85,
+      roughness: 0.1,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.76,
+      envMapIntensity: 0.7,
     });
     this.crackedGlassMat = new THREE.MeshStandardMaterial({
       map: this.crackedTexture,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.88,
       roughness: 0.45,
     });
 
@@ -686,32 +690,40 @@ export class DeformableVehicle {
     }
     this.wheelGroups = [];
 
-    // Enhance PBR clearcoat paint and glass materials on the real Ferrari 458 GLB
+    // Realistic Rosso Corsa metallic clearcoat & dark tinted glass (zero white shell/film!)
     const bodyPaintMat = new THREE.MeshPhysicalMaterial({
-      color: 0xd91414,
-      metalness: 0.85,
-      roughness: 0.22,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
+      color: 0xc81018,
+      metalness: 0.52,
+      roughness: 0.24,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.12,
+      envMapIntensity: 0.8,
     });
     const detailsMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      metalness: 0.9,
-      roughness: 0.25,
+      color: 0xb0b8c4,
+      metalness: 0.82,
+      roughness: 0.28,
+      envMapIntensity: 0.75,
     });
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x111827,
-      metalness: 0.2,
-      roughness: 0.04,
-      transmission: 0.55,
+    const darkTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x1a1e26,
+      metalness: 0.3,
+      roughness: 0.58,
+      envMapIntensity: 0.5,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x0a101c,
+      metalness: 0.88,
+      roughness: 0.08,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.72,
+      envMapIntensity: 0.7,
     });
     this.intactGlassMat = glassMat;
     this.crackedGlassMat = new THREE.MeshStandardMaterial({
       map: this.crackedTexture,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.88,
       roughness: 0.45,
     });
 
@@ -724,7 +736,6 @@ export class DeformableVehicle {
       const wheelNode = ferrariRoot.getObjectByName(wName);
       if (wheelNode) {
         wheelNode.parent?.remove(wheelNode);
-        // Center wheel geometry precisely at (0,0,0) inside a dedicated wheel wrapper
         const wrapper = new THREE.Group();
         const box = new THREE.Box3().setFromObject(wheelNode);
         const center = box.getCenter(new THREE.Vector3());
@@ -733,6 +744,9 @@ export class DeformableVehicle {
           if (child.isMesh) {
             child.castShadow = true;
             child.receiveShadow = true;
+            if (child.material && child.material.envMapIntensity !== undefined) {
+              child.material.envMapIntensity = 0.7;
+            }
           }
         });
         wrapper.add(wheelNode);
@@ -750,19 +764,45 @@ export class DeformableVehicle {
     ferrariRoot.position.set(0, -0.44, 0);
     ferrariRoot.traverse((child) => {
       if (!child.isMesh) return;
-      child.castShadow = true;
-      child.receiveShadow = true;
 
       const matName = (child.material?.name || '').toLowerCase();
       const meshName = (child.name || '').toLowerCase();
 
+      // Hide any baked ground/shadow/ao helper plane inside GLB that could look like a white film around car
+      if (meshName.includes('shadow') || matName.includes('shadow') || meshName.includes('plane')) {
+        child.visible = false;
+        return;
+      }
+
+      child.castShadow = true;
+      child.receiveShadow = true;
+
       if (matName.includes('body') || meshName.includes('body')) {
         child.material = bodyPaintMat;
+      } else if (matName.includes('taillight')) {
+        child.material = new THREE.MeshStandardMaterial({
+          color: 0x991111,
+          emissive: 0x550000,
+          metalness: 0.4,
+          roughness: 0.18,
+        });
+      } else if (matName.includes('projector')) {
+        child.material = new THREE.MeshStandardMaterial({
+          color: 0xdbeafe,
+          metalness: 0.6,
+          roughness: 0.1,
+          transparent: true,
+          opacity: 0.35,
+        });
       } else if (matName.includes('glass') || meshName.includes('glass')) {
         child.material = glassMat;
         if (!this.windshieldMesh) this.windshieldMesh = child;
-      } else if (matName.includes('rim') || matName.includes('metal')) {
+      } else if (matName.includes('carbon') || matName.includes('trim') || matName.includes('carpet') || matName.includes('interior_dark')) {
+        child.material = darkTrimMat;
+      } else if (matName.includes('rim') || matName.includes('chrome') || matName.includes('metal')) {
         child.material = detailsMat;
+      } else if (child.material && child.material.envMapIntensity !== undefined) {
+        child.material.envMapIntensity = 0.6;
       }
 
       // Make every Ferrari body mesh deformable in real time!

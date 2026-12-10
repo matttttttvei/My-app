@@ -3,7 +3,7 @@ package com.example.ui
 import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
 import android.util.Log
-import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -143,8 +143,13 @@ fun GameScreen(
             .fillMaxSize()
             .background(CarbonBlack)
     ) {
-        val isCompactWidth = maxWidth < 520.dp
-        val wheelSize = if (isCompactWidth) 136.dp else 164.dp
+        val isLandscape = maxWidth > maxHeight
+        val isCompactHeight = maxHeight < 420.dp
+        val wheelSize = when {
+            isLandscape && isCompactHeight -> 142.dp
+            isLandscape -> 162.dp
+            else -> 136.dp
+        }
 
         // 1. Fullscreen Hardware-Accelerated 3D WebGL Viewport (Three.js + Cannon-es)
         AndroidView(
@@ -157,11 +162,16 @@ fun GameScreen(
                     .build()
 
                 WebView(ctx).apply {
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
-                    setBackgroundColor(AndroidColor.parseColor("#0C0F14"))
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(AndroidColor.parseColor("#1B2432"))
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.allowFileAccess = true
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.cacheMode = WebSettings.LOAD_DEFAULT
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
@@ -193,7 +203,7 @@ fun GameScreen(
                         ): WebResourceResponse? {
                             val response = assetLoader.shouldInterceptRequest(request.url) ?: return null
                             val path = request.url.path.orEmpty().lowercase(Locale.US)
-                            // Enforce strict ES module MIME types so Chromium never blocks local .js modules
+                            // Enforce exact MIME types for ES modules, WebAssembly Draco decoder, GLB models, and textures
                             when {
                                 path.endsWith(".js") || path.endsWith(".mjs") -> {
                                     response.mimeType = "text/javascript"
@@ -202,6 +212,18 @@ fun GameScreen(
                                 path.endsWith(".html") -> {
                                     response.mimeType = "text/html"
                                     response.encoding = "utf-8"
+                                }
+                                path.endsWith(".wasm") -> {
+                                    response.mimeType = "application/wasm"
+                                }
+                                path.endsWith(".glb") -> {
+                                    response.mimeType = "model/gltf-binary"
+                                }
+                                path.endsWith(".jpg") || path.endsWith(".jpeg") -> {
+                                    response.mimeType = "image/jpeg"
+                                }
+                                path.endsWith(".png") -> {
+                                    response.mimeType = "image/png"
                                 }
                             }
                             val headers = (response.responseHeaders ?: emptyMap()).toMutableMap()
@@ -248,12 +270,13 @@ fun GameScreen(
             )
         }
 
-        // 3. Top Telemetry HUD & Action Bar (Respecting camera notch & status bar insets)
+        // 3. Top Telemetry HUD & Action Bar (Single sleek strip in landscape!)
         TopTelemetryBar(
             telemetry = uiState.telemetry,
             cameraMode = uiState.cameraMode,
             isSlowMo = uiState.isSlowMo,
             isSoundEnabled = uiState.isSoundEnabled,
+            isLandscape = isLandscape,
             onRepair = { evalJs("window.CarSim && window.CarSim.repairCar();") },
             onReset = { evalJs("window.CarSim && window.CarSim.resetCar();") },
             onCycleCamera = {
@@ -273,7 +296,7 @@ fun GameScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = if (isLandscape) 14.dp else 10.dp, vertical = 4.dp)
         )
 
         // 4. Engine Destroyed Alert Pill with One-Tap Instant Repair
@@ -316,16 +339,16 @@ fun GameScreen(
             }
         }
 
-        // 5. Bottom Ergonomic Automotive Cockpit Controls:
-        // Left: Steering Wheel | Center: Automatic Gearbox (P-R-N-D) | Right: Brake & Gas Pedals
+        // 5. Bottom Ergonomic Landscape Automotive Cockpit Controls:
+        // Left: Steering Wheel | Open unobstructed center road | Right: АКПП Shifter + Brake & Gas Pedals
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = if (isCompactWidth) 10.dp else 20.dp, vertical = 10.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = if (isLandscape) 14.dp else 10.dp, vertical = 6.dp)
         ) {
             SteeringWheelControl(
                 steerValue = uiState.controls.steer,
@@ -333,24 +356,29 @@ fun GameScreen(
                 wheelSize = wheelSize
             )
 
-            AutomaticGearShifter(
-                currentMode = uiState.telemetry.gearMode,
-                autoGear = uiState.telemetry.autoGear,
-                onSelectGear = { mode ->
-                    viewModel.onGearModeSelected(mode)
-                    evalJs("window.CarSim && window.CarSim.setGearMode('${mode.code}');")
-                }
-            )
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 12.dp else 8.dp)
+            ) {
+                AutomaticGearShifter(
+                    currentMode = uiState.telemetry.gearMode,
+                    autoGear = uiState.telemetry.autoGear,
+                    onSelectGear = { mode ->
+                        viewModel.onGearModeSelected(mode)
+                        evalJs("window.CarSim && window.CarSim.setGearMode('${mode.code}');")
+                    }
+                )
 
-            PedalsCluster(
-                gasValue = uiState.controls.gas,
-                brakeValue = uiState.controls.brake,
-                handbrakePressed = uiState.controls.handbrake,
-                onGasChanged = { viewModel.onGasChanged(it) },
-                onBrakeChanged = { viewModel.onBrakeChanged(it) },
-                onHandbrakeChanged = { viewModel.onHandbrakeChanged(it) },
-                compact = isCompactWidth
-            )
+                PedalsCluster(
+                    gasValue = uiState.controls.gas,
+                    brakeValue = uiState.controls.brake,
+                    handbrakePressed = uiState.controls.handbrake,
+                    onGasChanged = { viewModel.onGasChanged(it) },
+                    onBrakeChanged = { viewModel.onBrakeChanged(it) },
+                    onHandbrakeChanged = { viewModel.onHandbrakeChanged(it) },
+                    compact = isCompactHeight || !isLandscape
+                )
+            }
         }
 
         // 6. Subtle Model Loading Pill while fetching real Ferrari GLB from CDN
@@ -385,63 +413,67 @@ fun GameScreen(
             }
         }
 
-        // 7. Initial Engine Boot Splash Overlay
+        // 7. Compact Non-Blocking Engine Boot / Error Card (never hides the cockpit HUD/menus!)
         AnimatedVisibility(
-            visible = !uiState.isEngineReady,
+            visible = !uiState.isEngineReady || uiState.engineError != null,
             enter = fadeIn(),
-            exit = fadeOut()
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(CarbonBlack.copy(alpha = 0.92f))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(HudGlassBackground)
+                    .border(1.2.dp, TelemetryAmber.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 22.dp, vertical = 18.dp)
                     .testTag("loading_overlay")
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    fontFamily = RussoOneFontFamily,
+                    fontSize = 22.sp,
+                    color = RacingRed
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                if (uiState.engineError != null) {
                     Text(
-                        text = stringResource(R.string.app_name),
-                        fontFamily = RussoOneFontFamily,
-                        fontSize = 32.sp,
-                        color = RacingRed
+                        text = uiState.engineError.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TelemetryAmber
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    if (uiState.engineError != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(RacingRed)
+                            .clickable {
+                                viewModel.onRetryEngine()
+                                webViewRef?.reload()
+                            }
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                            .testTag("btn_retry_engine")
+                    ) {
                         Text(
-                            text = uiState.engineError.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TelemetryAmber,
-                            modifier = Modifier.padding(horizontal = 24.dp)
+                            text = "Повторить загрузку",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(RacingRed)
-                                .clickable {
-                                    viewModel.onRetryEngine()
-                                    webViewRef?.reload()
-                                }
-                                .padding(horizontal = 22.dp, vertical = 12.dp)
-                                .testTag("btn_retry_engine")
-                        ) {
-                            Text(
-                                text = "Повторить загрузку",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White
-                            )
-                        }
-                    } else {
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         CircularProgressIndicator(
                             color = TelemetryAmber,
-                            strokeWidth = 3.dp,
-                            modifier = Modifier.size(38.dp)
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(20.dp)
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
                         Text(
                             text = stringResource(R.string.loading_engine),
                             style = MaterialTheme.typography.bodyMedium,

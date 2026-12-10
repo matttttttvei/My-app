@@ -1,12 +1,51 @@
-import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
-import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import * as THREE from './vendor/three.module.min.js';
+import * as CANNON from './vendor/cannon-es.js';
 import { MapBuilder } from './maps.js';
 import { DeformableVehicle } from './vehicles.js';
 import { VehicleAudio } from './audio.js';
 
-const HDR_URL = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/equirectangular/venice_sunset_1k.hdr';
+function createOutdoorReflectionEnv(renderer) {
+  // Realistic equirectangular sky-and-asphalt reflection map (eliminates white studio glare around cars!)
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+
+  // Upper hemisphere: crisp azure sky -> warm horizon
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, 128);
+  skyGrad.addColorStop(0.0, '#1e4e8c');
+  skyGrad.addColorStop(0.55, '#4c88c4');
+  skyGrad.addColorStop(0.92, '#a8c9e4');
+  skyGrad.addColorStop(1.0, '#e6cfa8');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, 512, 128);
+
+  // Subtle warm sun reflection spot
+  const sunGrad = ctx.createRadialGradient(340, 68, 4, 340, 68, 48);
+  sunGrad.addColorStop(0.0, 'rgba(255, 248, 224, 0.95)');
+  sunGrad.addColorStop(0.35, 'rgba(255, 220, 160, 0.45)');
+  sunGrad.addColorStop(1.0, 'rgba(255, 220, 160, 0.0)');
+  ctx.fillStyle = sunGrad;
+  ctx.fillRect(280, 10, 120, 118);
+
+  // Lower hemisphere: dark grounded asphalt & hills reflection (gives car sides realistic contrast!)
+  const gndGrad = ctx.createLinearGradient(0, 128, 0, 256);
+  gndGrad.addColorStop(0.0, '#3a424d');
+  gndGrad.addColorStop(0.3, '#232830');
+  gndGrad.addColorStop(1.0, '#14171c');
+  ctx.fillStyle = gndGrad;
+  ctx.fillRect(0, 128, 512, 128);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromEquirectangular(tex).texture;
+  tex.dispose();
+  pmrem.dispose();
+  return envTex;
+}
 
 // 6-speed automatic gearbox ratios
 const AUTO_GEAR_RATIOS = [3.65, 2.38, 1.68, 1.24, 0.96, 0.78];
@@ -99,10 +138,10 @@ class CrashDriveEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.92;
     document.body.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(62, w / h, 0.15, 850);
+    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.15, 1400);
 
     const handleResize = () => {
       const rw = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
@@ -146,52 +185,42 @@ class CrashDriveEngine {
 
   initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x9ec5e8);
-    this.scene.fog = new THREE.FogExp2(0xb8cfe4, 0.0024);
+    this.scene.background = new THREE.Color(0x4a82bc);
+    // Clear, crisp visibility — very gentle atmospheric haze only far beyond 210m (no white veil!)
+    this.scene.fog = new THREE.Fog(0x88b4da, 210, 820);
 
-    // Immediate studio-grade fallback IBL via RoomEnvironment (guarded for software WebGL drivers)
+    // Realistic outdoor sky/asphalt reflection map (eliminates white plastic film around car paint/glass)
     try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-
-      // Upgrade IBL reflections to real sunset HDR from Three.js repo asynchronously
-      new RGBELoader().load(
-        HDR_URL,
-        (hdrTex) => {
-          try {
-            hdrTex.mapping = THREE.EquirectangularReflectionMapping;
-            this.scene.environment = pmrem.fromEquirectangular(hdrTex).texture;
-            hdrTex.dispose();
-          } catch (_) {}
-          pmrem.dispose();
-        },
-        undefined,
-        () => {
-          pmrem.dispose();
-        }
-      );
+      this.scene.environment = createOutdoorReflectionEnv(this.renderer);
     } catch (_) {
-      // Fallback to direct hemisphere + directional lighting cleanly
+      // Fallback to direct lights only
     }
 
-    // Sun directional light with dynamic shadow frustum following the car
-    const hemi = new THREE.HemisphereLight(0xdbeafe, 0x3b4252, 1.15);
+    // Balanced natural afternoon sky + grounded shadow fill
+    const hemi = new THREE.HemisphereLight(0xaad4f5, 0x2d362a, 0.62);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(0xfff7ed, 2.3);
-    this.sunLight.position.set(35, 58, 28);
+    // Primary warm afternoon sunlight with crisp high-resolution shadow map
+    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 2.35);
+    this.sunLight.position.set(42, 48, 30);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 160;
-    const d = 42;
+    this.sunLight.shadow.camera.far = 180;
+    const d = 48;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+
+    // Subtle cool sky rim-fill from opposite side so shadowed car panels stay sculpted & readable
+    const rimLight = new THREE.DirectionalLight(0x8bb8e8, 0.45);
+    rimLight.position.set(-40, 26, -35);
+    this.scene.add(rimLight);
   }
 
   initParticles() {

@@ -57,12 +57,16 @@ import com.example.ui.theme.TelemetryAmber
 import com.example.ui.theme.TelemetryCyan
 import com.example.ui.theme.TelemetryGreen
 
+/**
+ * Landscape-optimized single-row top telemetry & action bar leaving maximum vertical 3D road view.
+ */
 @Composable
 fun TopTelemetryBar(
     telemetry: TelemetryState,
     cameraMode: CameraMode,
     isSlowMo: Boolean,
     isSoundEnabled: Boolean,
+    isLandscape: Boolean,
     onRepair: () -> Unit,
     onReset: () -> Unit,
     onCycleCamera: () -> Unit,
@@ -72,86 +76,150 @@ fun TopTelemetryBar(
     onToggleSound: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        // Row 1: Speedometer + RPM + Damage & 4-Wheel Suspension Live Mini-Monitor
+    if (isLandscape) {
+        // Ultra-clean single horizontal strip: [Speed/RPM] --- [Action Pills] --- [Damage/Susp]
         Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth()
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = modifier.fillMaxWidth()
         ) {
-            // Left: Speedometer + RPM + Gear cluster
-            SpeedRpmCluster(telemetry = telemetry)
+            SpeedRpmCluster(telemetry = telemetry, compact = true)
 
-            // Right: Chassis Damage & 4-Corner Suspension Compression Visualizer
-            DamageSuspensionWidget(telemetry = telemetry)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                ActionButtonsRowContent(
+                    telemetry = telemetry,
+                    cameraMode = cameraMode,
+                    isSlowMo = isSlowMo,
+                    isSoundEnabled = isSoundEnabled,
+                    compactLabels = true,
+                    onRepair = onRepair,
+                    onReset = onReset,
+                    onCycleCamera = onCycleCamera,
+                    onToggleSlowMo = onToggleSlowMo,
+                    onOpenGarage = onOpenGarage,
+                    onOpenMap = onOpenMap,
+                    onToggleSound = onToggleSound
+                )
+            }
+
+            DamageSuspensionWidget(telemetry = telemetry, compact = true)
         }
-
-        // Row 2: Quick Action Toolbar (Repair, Reset, Camera, Slow-Mo, Garage, Map, Sound)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+    } else {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = modifier.fillMaxWidth()
         ) {
-            HudActionPill(
-                icon = Icons.Filled.Build,
-                label = stringResource(R.string.btn_repair),
-                highlightColor = if (telemetry.damageTotal > 25) TelemetryAmber else null,
-                testTagName = "btn_repair",
-                onClick = onRepair
-            )
-            HudActionPill(
-                icon = Icons.Filled.Refresh,
-                label = stringResource(R.string.btn_reset),
-                highlightColor = null,
-                testTagName = "btn_reset",
-                onClick = onReset
-            )
-            HudActionPill(
-                icon = Icons.Filled.Videocam,
-                label = cameraMode.labelRu,
-                highlightColor = TelemetryCyan,
-                testTagName = "btn_camera",
-                onClick = onCycleCamera
-            )
-            HudActionPill(
-                icon = Icons.Filled.SlowMotionVideo,
-                label = if (isSlowMo) "0.25×" else stringResource(R.string.btn_slomo),
-                highlightColor = if (isSlowMo) RacingRed else null,
-                testTagName = "btn_slomo",
-                onClick = onToggleSlowMo
-            )
-            HudActionPill(
-                icon = Icons.Filled.DirectionsCar,
-                label = stringResource(R.string.btn_garage),
-                highlightColor = null,
-                testTagName = "btn_garage",
-                onClick = onOpenGarage
-            )
-            HudActionPill(
-                icon = Icons.Filled.Map,
-                label = stringResource(R.string.btn_map),
-                highlightColor = null,
-                testTagName = "btn_map",
-                onClick = onOpenMap
-            )
-            HudActionPill(
-                icon = if (isSoundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
-                label = null,
-                highlightColor = if (isSoundEnabled) TelemetryGreen else null,
-                testTagName = "btn_sound",
-                onClick = onToggleSound
-            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                SpeedRpmCluster(telemetry = telemetry, compact = false)
+                DamageSuspensionWidget(telemetry = telemetry, compact = false)
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                ActionButtonsRowContent(
+                    telemetry = telemetry,
+                    cameraMode = cameraMode,
+                    isSlowMo = isSlowMo,
+                    isSoundEnabled = isSoundEnabled,
+                    compactLabels = false,
+                    onRepair = onRepair,
+                    onReset = onReset,
+                    onCycleCamera = onCycleCamera,
+                    onToggleSlowMo = onToggleSlowMo,
+                    onOpenGarage = onOpenGarage,
+                    onOpenMap = onOpenMap,
+                    onToggleSound = onToggleSound
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SpeedRpmCluster(telemetry: TelemetryState) {
+private fun ActionButtonsRowContent(
+    telemetry: TelemetryState,
+    cameraMode: CameraMode,
+    isSlowMo: Boolean,
+    isSoundEnabled: Boolean,
+    compactLabels: Boolean,
+    onRepair: () -> Unit,
+    onReset: () -> Unit,
+    onCycleCamera: () -> Unit,
+    onToggleSlowMo: () -> Unit,
+    onOpenGarage: () -> Unit,
+    onOpenMap: () -> Unit,
+    onToggleSound: () -> Unit
+) {
+    HudActionPill(
+        icon = Icons.Filled.Build,
+        label = stringResource(R.string.btn_repair),
+        highlightColor = if (telemetry.damageTotal > 25) TelemetryAmber else null,
+        testTagName = "btn_repair",
+        onClick = onRepair
+    )
+    HudActionPill(
+        icon = Icons.Filled.Refresh,
+        label = if (compactLabels) null else stringResource(R.string.btn_reset),
+        highlightColor = null,
+        testTagName = "btn_reset",
+        onClick = onReset
+    )
+    HudActionPill(
+        icon = Icons.Filled.Videocam,
+        label = cameraMode.labelRu,
+        highlightColor = TelemetryCyan,
+        testTagName = "btn_camera",
+        onClick = onCycleCamera
+    )
+    HudActionPill(
+        icon = Icons.Filled.SlowMotionVideo,
+        label = if (isSlowMo) "0.25×" else if (compactLabels) null else stringResource(R.string.btn_slomo),
+        highlightColor = if (isSlowMo) RacingRed else null,
+        testTagName = "btn_slomo",
+        onClick = onToggleSlowMo
+    )
+    HudActionPill(
+        icon = Icons.Filled.DirectionsCar,
+        label = stringResource(R.string.btn_garage),
+        highlightColor = null,
+        testTagName = "btn_garage",
+        onClick = onOpenGarage
+    )
+    HudActionPill(
+        icon = Icons.Filled.Map,
+        label = stringResource(R.string.btn_map),
+        highlightColor = null,
+        testTagName = "btn_map",
+        onClick = onOpenMap
+    )
+    HudActionPill(
+        icon = if (isSoundEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+        label = null,
+        highlightColor = if (isSoundEnabled) TelemetryGreen else null,
+        testTagName = "btn_sound",
+        onClick = onToggleSound
+    )
+}
+
+@Composable
+private fun SpeedRpmCluster(
+    telemetry: TelemetryState,
+    compact: Boolean
+) {
     val rpmRatio = (telemetry.rpm.toFloat() / telemetry.maxRpm.coerceAtLeast(1000)).coerceIn(0f, 1f)
     val rpmColor = when {
         rpmRatio > 0.86f -> RacingRed
@@ -161,86 +229,83 @@ private fun SpeedRpmCluster(telemetry: TelemetryState) {
 
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(HudGlassBackground)
-            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
+            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 5.dp else 7.dp)
             .testTag("speed_rpm_hud")
     ) {
         Row(
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = telemetry.speedKmh.toString().padStart(3, ' '),
                 fontFamily = RussoOneFontFamily,
-                fontSize = 30.sp,
-                lineHeight = 32.sp,
+                fontSize = if (compact) 24.sp else 30.sp,
+                lineHeight = if (compact) 26.sp else 32.sp,
                 color = CockpitTextPrimary
             )
-            Column(modifier = Modifier.padding(bottom = 2.dp)) {
+            Column(modifier = Modifier.padding(bottom = 1.dp)) {
                 Text(
                     text = stringResource(R.string.speed_unit),
                     fontFamily = JetBrainsMonoFontFamily,
-                    fontSize = 9.sp,
+                    fontSize = 8.sp,
                     color = CockpitTextSecondary
                 )
                 Text(
                     text = "${telemetry.gForce}G",
                     fontFamily = JetBrainsMonoFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = 9.sp,
                     color = if (telemetry.gForce > 2.2f) RacingRed else TelemetryAmber
                 )
             }
-            Spacer(modifier = Modifier.width(2.dp))
-            // Current Gear Pill
             val gearText = if (telemetry.gearMode == GearMode.D) "D${telemetry.autoGear}" else telemetry.gearMode.code
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .background(Color(0xFF1F2937))
-                    .border(1.dp, rpmColor, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .border(1.dp, rpmColor, RoundedCornerShape(7.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = gearText,
                     fontFamily = RussoOneFontFamily,
-                    fontSize = 16.sp,
+                    fontSize = if (compact) 14.sp else 16.sp,
                     color = CockpitTextPrimary
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(5.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
-        // Segmented motorsport RPM shift-light bar
         Row(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val segments = 14
+            val segments = if (compact) 12 else 14
             val litCount = (rpmRatio * segments).toInt()
             for (i in 0 until segments) {
                 val segColor = when {
                     i >= litCount -> Color(0xFF283040)
-                    i >= 11 -> RacingRed
-                    i >= 8 -> TelemetryAmber
+                    i >= segments - 3 -> RacingRed
+                    i >= segments - 6 -> TelemetryAmber
                     else -> TelemetryGreen
                 }
                 Box(
                     modifier = Modifier
-                        .size(width = 7.dp, height = 6.dp)
+                        .size(width = if (compact) 6.dp else 7.dp, height = 5.dp)
                         .clip(RoundedCornerShape(1.5.dp))
                         .background(segColor)
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = "${telemetry.rpm}",
                 fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 9.sp,
+                fontSize = 8.sp,
                 color = rpmColor
             )
         }
@@ -248,7 +313,10 @@ private fun SpeedRpmCluster(telemetry: TelemetryState) {
 }
 
 @Composable
-private fun DamageSuspensionWidget(telemetry: TelemetryState) {
+private fun DamageSuspensionWidget(
+    telemetry: TelemetryState,
+    compact: Boolean
+) {
     fun zoneColor(pct: Int): Color = when {
         pct >= 65 -> RacingRed
         pct >= 25 -> TelemetryAmber
@@ -257,29 +325,26 @@ private fun DamageSuspensionWidget(telemetry: TelemetryState) {
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(HudGlassBackground)
-            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp)
+            .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(12.dp))
+            .padding(horizontal = 9.dp, vertical = if (compact) 5.dp else 7.dp)
             .testTag("damage_suspension_hud")
     ) {
-        // Top-down car damage + 4-corner live suspension compression diagram
-        Canvas(modifier = Modifier.size(width = 46.dp, height = 50.dp)) {
+        Canvas(modifier = Modifier.size(width = if (compact) 40.dp else 46.dp, height = if (compact) 42.dp else 50.dp)) {
             val w = size.width
             val h = size.height
             val bodyLeft = w * 0.25f
             val bodyW = w * 0.50f
 
-            // Front zone
             drawRoundRect(
                 color = zoneColor(telemetry.damageFront),
                 topLeft = Offset(bodyLeft, 3f),
                 size = Size(bodyW, h * 0.24f),
-                cornerRadius = CornerRadius(6f, 6f)
+                cornerRadius = CornerRadius(5f, 5f)
             )
-            // Center cabin + left/right sides
             drawRect(
                 color = zoneColor(telemetry.damageLeft),
                 topLeft = Offset(bodyLeft, h * 0.28f),
@@ -290,53 +355,48 @@ private fun DamageSuspensionWidget(telemetry: TelemetryState) {
                 topLeft = Offset(bodyLeft + bodyW * 0.52f, h * 0.28f),
                 size = Size(bodyW * 0.48f, h * 0.44f)
             )
-            // Rear zone
             drawRoundRect(
                 color = zoneColor(telemetry.damageRear),
                 topLeft = Offset(bodyLeft, h * 0.74f),
                 size = Size(bodyW, h * 0.22f),
-                cornerRadius = CornerRadius(5f, 5f)
+                cornerRadius = CornerRadius(4f, 4f)
             )
-            // Outer car outline
             drawRoundRect(
                 color = Color(0xCCFFFFFF),
                 topLeft = Offset(bodyLeft, 3f),
                 size = Size(bodyW, h - 6f),
-                cornerRadius = CornerRadius(6f, 6f),
-                style = Stroke(width = 1.2.dp.toPx())
+                cornerRadius = CornerRadius(5f, 5f),
+                style = Stroke(width = 1.dp.toPx())
             )
 
-            // 4-wheel live suspension travel bars (FL, FR, RL, RR)
             val susp = telemetry.suspension
             val wheelCoords = listOf(
-                Offset(3f, h * 0.14f),
-                Offset(w - 9f, h * 0.14f),
-                Offset(3f, h * 0.64f),
-                Offset(w - 9f, h * 0.64f)
+                Offset(2f, h * 0.14f),
+                Offset(w - 8f, h * 0.14f),
+                Offset(2f, h * 0.64f),
+                Offset(w - 8f, h * 0.64f)
             )
             val barH = h * 0.28f
             wheelCoords.forEachIndexed { idx, pos ->
                 val comp = susp.getOrElse(idx) { 0.25f }.coerceIn(0f, 1f)
-                // Background track
                 drawRoundRect(
                     color = Color(0xFF27303F),
                     topLeft = pos,
-                    size = Size(6f, barH),
+                    size = Size(5.5f, barH),
                     cornerRadius = CornerRadius(2f, 2f)
                 )
-                // Live spring compression fill
                 val fillH = barH * comp.coerceAtLeast(0.12f)
                 val barColor = if (comp > 0.78f) RacingRed else TelemetryCyan
                 drawRoundRect(
                     color = barColor,
                     topLeft = Offset(pos.x, pos.y + (barH - fillH)),
-                    size = Size(6f, fillH),
+                    size = Size(5.5f, fillH),
                     cornerRadius = CornerRadius(2f, 2f)
                 )
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 text = "КУЗОВ",
                 fontFamily = JetBrainsMonoFontFamily,
@@ -346,14 +406,14 @@ private fun DamageSuspensionWidget(telemetry: TelemetryState) {
             Text(
                 text = "${(100 - telemetry.damageTotal).coerceIn(0, 100)}%",
                 fontFamily = RussoOneFontFamily,
-                fontSize = 15.sp,
+                fontSize = if (compact) 13.sp else 15.sp,
                 color = zoneColor(telemetry.damageTotal)
             )
             Text(
                 text = "ДВС ${telemetry.engineHealth}%",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 9.sp,
+                fontSize = 8.sp,
                 color = zoneColor(100 - telemetry.engineHealth)
             )
         }
@@ -381,7 +441,7 @@ private fun HudActionPill(
             .background(bgColor)
             .border(1.dp, borderColor, RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp)
+            .padding(horizontal = if (label != null) 10.dp else 12.dp)
             .testTag(testTagName)
     ) {
         Icon(

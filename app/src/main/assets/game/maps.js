@@ -1,37 +1,17 @@
-import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
+import * as THREE from './vendor/three.module.min.js';
+import * as CANNON from './vendor/cannon-es.js';
 
-const TEX_BASE = 'https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/textures/';
+const TEX_BASE = './textures/';
 
-function createAsphaltTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#2d3138';
-  ctx.fillRect(0, 0, 512, 512);
-
-  // Subtle aggregate grain
-  for (let i = 0; i < 18000; i++) {
-    const x = (Math.random() * 512) | 0;
-    const y = (Math.random() * 512) | 0;
-    const shade = 34 + ((Math.random() * 34) | 0);
-    ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 5})`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  // GridMap proving-ground subtle lines
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(1, 1, 510, 510);
-
-  const tex = new THREE.CanvasTexture(canvas);
+function loadPhotoTex(loader, file, repeatX = 1, repeatY = 1, isColor = true) {
+  const tex = loader.load(TEX_BASE + file);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(60, 60);
+  tex.repeat.set(repeatX, repeatY);
   tex.anisotropy = 8;
-  tex.colorSpace = THREE.SRGBColorSpace;
+  if (isColor) {
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
   return tex;
 }
 
@@ -55,39 +35,96 @@ function createHazardTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function createRunwayStripeTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#262a31';
-  ctx.fillRect(0, 0, 512, 512);
+function createSkyDomeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 512;
+  const ctx = c.getContext('2d');
 
-  for (let i = 0; i < 8000; i++) {
-    const shade = 30 + ((Math.random() * 26) | 0);
-    ctx.fillStyle = `rgb(${shade},${shade + 1},${shade + 4})`;
-    ctx.fillRect((Math.random() * 512) | 0, (Math.random() * 512) | 0, 2, 2);
+  // Rich clear blue sky gradient -> golden sunlit horizon -> dark earth below horizon
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#123666');
+  grad.addColorStop(0.24, '#2563a8');
+  grad.addColorStop(0.43, '#5c9ad6');
+  grad.addColorStop(0.495, '#c7def2');
+  grad.addColorStop(0.515, '#e8cfa6');
+  grad.addColorStop(0.55, '#4c5b48');
+  grad.addColorStop(1.0, '#1f2822');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Glowing golden afternoon sun
+  const sunX = 720;
+  const sunY = 185;
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 130);
+  sunGlow.addColorStop(0.0, 'rgba(255, 253, 240, 1.0)');
+  sunGlow.addColorStop(0.16, 'rgba(255, 236, 185, 0.85)');
+  sunGlow.addColorStop(0.45, 'rgba(255, 200, 130, 0.25)');
+  sunGlow.addColorStop(1.0, 'rgba(255, 200, 130, 0.0)');
+  ctx.fillStyle = sunGlow;
+  ctx.fillRect(sunX - 140, sunY - 140, 280, 280);
+
+  // Sculpted cumulus cloud banks across the upper sky
+  const drawCloud = (cx, cy, w, h, alpha) => {
+    for (let i = 0; i < 7; i++) {
+      const ox = (i - 3) * (w * 0.16);
+      const oy = Math.sin(i * 1.1) * h * 0.22;
+      const r = h * (0.45 + Math.cos((i - 3) * 0.55) * 0.35);
+      const cg = ctx.createRadialGradient(cx + ox, cy + oy - r * 0.2, r * 0.1, cx + ox, cy + oy, r);
+      cg.addColorStop(0, `rgba(255, 252, 245, ${alpha})`);
+      cg.addColorStop(0.65, `rgba(225, 236, 248, ${alpha * 0.65})`);
+      cg.addColorStop(1, 'rgba(200, 218, 238, 0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  const clouds = [
+    [130, 155, 190, 42, 0.72],
+    [350, 128, 230, 48, 0.68],
+    [540, 172, 165, 34, 0.64],
+    [870, 145, 210, 44, 0.75],
+    [250, 205, 140, 26, 0.52],
+    [620, 115, 195, 38, 0.58],
+    [960, 195, 150, 28, 0.55],
+  ];
+  for (const [cx, cy, w, h, a] of clouds) {
+    drawCloud(cx, cy, w, h, a);
   }
 
-  // Outer white road borders
-  ctx.fillStyle = '#e5e7eb';
-  ctx.fillRect(14, 0, 12, 512);
-  ctx.fillRect(486, 0, 12, 512);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
 
-  // Dashed amber centerline
+function createGantrySignTexture(title, subtitle) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#111827';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#f59e0b';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(6, 6, 500, 116);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 44px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(title, 256, 60);
+
   ctx.fillStyle = '#f59e0b';
-  ctx.fillRect(250, 32, 12, 180);
-  ctx.fillRect(250, 290, 12, 180);
+  ctx.font = 'bold 28px monospace';
+  ctx.fillText(subtitle, 256, 102);
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1, 24);
-  tex.anisotropy = 8;
+  const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -99,18 +136,20 @@ export class MapBuilder {
     this.groundMaterial = groundMaterial;
     this.defaultMaterial = defaultMaterial;
     this.texLoader = new THREE.TextureLoader();
-    this.texLoader.setCrossOrigin('anonymous');
 
     this.mapObjects = [];
     this.mapBodies = [];
-    this.dynamicPairs = []; // { mesh, body }
-    this.movingObstacles = []; // { mesh, body, update(t) }
+    this.dynamicPairs = [];
+    this.movingObstacles = [];
+    this.scenicUpdaters = [];
   }
 
   clear() {
     for (const obj of this.mapObjects) {
       this.scene.remove(obj);
-      if (obj.geometry) obj.geometry.dispose();
+      obj.traverse?.((c) => {
+        if (c.geometry) c.geometry.dispose();
+      });
     }
     for (const body of this.mapBodies) {
       this.world.removeBody(body);
@@ -119,6 +158,7 @@ export class MapBuilder {
     this.mapBodies = [];
     this.dynamicPairs = [];
     this.movingObstacles = [];
+    this.scenicUpdaters = [];
   }
 
   addStaticBox(w, h, d, x, y, z, rx, ry, rz, material) {
@@ -187,8 +227,313 @@ export class MapBuilder {
     return { mesh, body };
   }
 
+  buildDetailedHorizonAndSky() {
+    // 1. Rich Sky Dome with sun & cumulus clouds (not affected by fog)
+    const skyGeo = new THREE.SphereGeometry(860, 32, 20);
+    const skyMat = new THREE.MeshBasicMaterial({
+      map: createSkyDomeTexture(),
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    });
+    const skyDome = new THREE.Mesh(skyGeo, skyMat);
+    this.scene.add(skyDome);
+    this.mapObjects.push(skyDome);
+    this.scenicUpdaters.push((t) => {
+      skyDome.rotation.y = t * 0.004;
+    });
+
+    // 2. Sculpted Multi-Ring 3D Mountain Range with Photo Rock Texture + Elevation Strata
+    const mountainRockTex = loadPhotoTex(this.texLoader, 'rock_diff.jpg', 20, 4, true);
+
+    const buildMountainRing = (innerR, outerR, segments, maxHeight, seed, snowHeight) => {
+      const geo = new THREE.RingGeometry(innerR, outerR, segments, 6);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+
+      const cForest = new THREE.Color(0x527d4e);
+      const cSlope = new THREE.Color(0x889184);
+      const cRock = new THREE.Color(0xadb3bc);
+      const cSnow = new THREE.Color(0xffffff);
+      const tmp = new THREE.Color();
+
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vz = pos.getZ(i);
+        const dist = Math.hypot(vx, vz);
+        const ang = Math.atan2(vz, vx);
+        // Smooth radial profile (peaks in the middle of the ring, grounded at edges)
+        const u = Math.max(0, Math.min(1, (dist - innerR) / (outerR - innerR)));
+        const envelope = Math.sin(u * Math.PI);
+
+        const ridge =
+          Math.abs(Math.sin(ang * 5 + seed)) * 0.52 +
+          Math.abs(Math.cos(ang * 11 - seed * 1.7)) * 0.3 +
+          Math.sin(ang * 19 + dist * 0.025) * 0.18 +
+          0.18;
+
+        const h = Math.max(-1.5, envelope * ridge * maxHeight - 1.5);
+        pos.setY(i, h);
+
+        if (h < maxHeight * 0.26) {
+          tmp.copy(cForest).lerp(cSlope, Math.max(0, h / (maxHeight * 0.26)));
+        } else if (h < snowHeight) {
+          tmp.copy(cSlope).lerp(cRock, (h - maxHeight * 0.26) / Math.max(1, snowHeight - maxHeight * 0.26));
+        } else {
+          tmp.copy(cRock).lerp(cSnow, Math.min(1, (h - snowHeight) / (maxHeight * 0.22)));
+        }
+        colors[i * 3] = tmp.r;
+        colors[i * 3 + 1] = tmp.g;
+        colors[i * 3 + 2] = tmp.b;
+      }
+
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      geo.computeVertexNormals();
+
+      const mat = new THREE.MeshStandardMaterial({
+        map: mountainRockTex,
+        vertexColors: true,
+        roughness: 0.94,
+        metalness: 0.02,
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.receiveShadow = false;
+      this.scene.add(mesh);
+      this.mapObjects.push(mesh);
+    };
+
+    // Near lush foothills ring
+    buildMountainRing(235, 375, 72, 46, 0.8, 999);
+    // Towering distant snow-capped Alpine peaks
+    buildMountainRing(350, 620, 88, 128, 2.4, 72);
+
+    // 3. Detailed Multi-Tiered Pine Tree Clusters around the outer hills
+    const barkTex = loadPhotoTex(this.texLoader, 'wood_diff.jpg', 1, 2, true);
+    this._treeMats = {
+      trunk: new THREE.MeshStandardMaterial({ map: barkTex, color: 0x6b4c33, roughness: 0.95 }),
+      leafDark: new THREE.MeshStandardMaterial({ color: 0x1e4626, roughness: 0.88 }),
+      leafMid: new THREE.MeshStandardMaterial({ color: 0x2a5f32, roughness: 0.86 }),
+    };
+    this._treeGeos = {
+      trunk: new THREE.CylinderGeometry(0.32, 0.48, 3.2, 6),
+      t1: new THREE.ConeGeometry(2.6, 5.2, 7),
+      t2: new THREE.ConeGeometry(2.0, 4.4, 7),
+      t3: new THREE.ConeGeometry(1.3, 3.4, 7),
+    };
+
+    for (let i = 0; i < 64; i++) {
+      const a = (i / 64) * Math.PI * 2 + (i % 3) * 0.04;
+      const dist = 218 + (i % 5) * 14;
+      this.addPineTree(Math.cos(a) * dist, -0.1, Math.sin(a) * dist, 0.85 + (i % 4) * 0.28);
+    }
+
+    // 4. Slowly Spinning Wind Turbines on the distant sunlit ridge
+    const turbineWhite = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.4, metalness: 0.2 });
+    const turbineRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 });
+    const turbineSpots = [
+      [-170, 8, -230],
+      [-115, 11, -255],
+      [135, 10, -245],
+      [185, 7, -215],
+    ];
+    for (let idx = 0; idx < turbineSpots.length; idx++) {
+      const [wx, wy, wz] = turbineSpots[idx];
+      const base = new THREE.Group();
+      base.position.set(wx, wy, wz);
+
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.8, 42, 10), turbineWhite);
+      tower.position.y = 21;
+      base.add(tower);
+
+      const nacelle = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.4, 5.4), turbineWhite);
+      nacelle.position.set(0, 42.5, 0);
+      base.add(nacelle);
+
+      const hub = new THREE.Group();
+      hub.position.set(0, 42.5, 3.0);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.2, 8), turbineRed);
+      nose.rotation.x = Math.PI / 2;
+      hub.add(nose);
+
+      for (let b = 0; b < 3; b++) {
+        const bladeWrap = new THREE.Group();
+        bladeWrap.rotation.z = (b / 3) * Math.PI * 2;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.9, 17, 0.25), turbineWhite);
+        blade.position.y = 9;
+        bladeWrap.add(blade);
+        hub.add(bladeWrap);
+      }
+
+      base.add(hub);
+      base.rotation.y = (idx - 1.5) * 0.22;
+      this.scene.add(base);
+      this.mapObjects.push(base);
+
+      const speed = 0.75 + idx * 0.12;
+      this.scenicUpdaters.push((t) => {
+        hub.rotation.z = -t * speed;
+      });
+    }
+  }
+
+  addPineTree(tx, ty, tz, sc = 1.0) {
+    if (!this._treeGeos || !this._treeMats) return;
+    const tree = new THREE.Group();
+    const trunk = new THREE.Mesh(this._treeGeos.trunk, this._treeMats.trunk);
+    trunk.position.y = 1.6;
+    const t1 = new THREE.Mesh(this._treeGeos.t1, this._treeMats.leafDark);
+    t1.position.y = 4.6;
+    const t2 = new THREE.Mesh(this._treeGeos.t2, this._treeMats.leafMid);
+    t2.position.y = 7.4;
+    const t3 = new THREE.Mesh(this._treeGeos.t3, this._treeMats.leafDark);
+    t3.position.y = 9.7;
+    tree.add(trunk, t1, t2, t3);
+    tree.position.set(tx, ty, tz);
+    tree.scale.setScalar(sc);
+    this.scene.add(tree);
+    this.mapObjects.push(tree);
+  }
+
+  buildProvingGroundLandmarks(hazardMat, concreteMat) {
+    const hangarMetalTex = loadPhotoTex(this.texLoader, 'metal_diff.jpg', 5, 2, true);
+    const roofMetalTex = loadPhotoTex(this.texLoader, 'metal_diff.jpg', 6, 4, true);
+    const towerConcreteTex = loadPhotoTex(this.texLoader, 'concrete_diff.jpg', 2, 5, true);
+    const towerConcreteNor = loadPhotoTex(this.texLoader, 'concrete_nor.jpg', 2, 5, false);
+
+    const metalWallMat = new THREE.MeshStandardMaterial({
+      map: hangarMetalTex,
+      color: 0xd0d8e2,
+      roughness: 0.55,
+      metalness: 0.45,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      map: roofMetalTex,
+      color: 0x64748b,
+      roughness: 0.65,
+      metalness: 0.4,
+    });
+    const towerMat = new THREE.MeshStandardMaterial({
+      map: towerConcreteTex,
+      normalMap: towerConcreteNor,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughness: 0.88,
+      metalness: 0.05,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x0f253c, roughness: 0.12, metalness: 0.85 });
+    const steelPostMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.7 });
+    const redBeaconMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.5 });
+
+    // 1. Proving-Grounds Hangar & Control Tower on left side (-54, 0, -52)
+    const complex = new THREE.Group();
+    complex.position.set(-54, 0, -52);
+
+    const hangar = new THREE.Mesh(new THREE.BoxGeometry(18, 9, 28), metalWallMat);
+    hangar.position.set(0, 4.5, 0);
+    hangar.castShadow = true;
+    hangar.receiveShadow = true;
+    complex.add(hangar);
+
+    const hangarRoof = new THREE.Mesh(new THREE.BoxGeometry(19.2, 1.2, 29.2), roofMat);
+    hangarRoof.position.set(0, 9.4, 0);
+    complex.add(hangarRoof);
+
+    // Hangar bay doors
+    const bayDoorMat = new THREE.MeshStandardMaterial({
+      map: loadPhotoTex(this.texLoader, 'metal_diff.jpg', 2, 2, true),
+      color: 0x475569,
+      roughness: 0.65,
+      metalness: 0.45,
+    });
+    for (const dz of [-7, 7]) {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.4, 6.2, 8.5), bayDoorMat);
+      door.position.set(9.1, 3.1, dz);
+      complex.add(door);
+    }
+
+    // Observation Control Tower next to hangar
+    const towerShaft = new THREE.Mesh(new THREE.BoxGeometry(7, 17, 7), towerMat);
+    towerShaft.position.set(2, 8.5, 20);
+    towerShaft.castShadow = true;
+    complex.add(towerShaft);
+
+    const obsDeck = new THREE.Mesh(new THREE.BoxGeometry(9.2, 3.8, 9.2), glassMat);
+    obsDeck.position.set(2, 18.8, 20);
+    complex.add(obsDeck);
+
+    const obsRoof = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.9, 10.2), roofMat);
+    obsRoof.position.set(2, 21.1, 20);
+    complex.add(obsRoof);
+
+    // Radio mast + glowing red aviation beacon
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.35, 11, 8), steelPostMat);
+    mast.position.set(2, 26.8, 20);
+    complex.add(mast);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), redBeaconMat);
+    beacon.position.set(2, 32.5, 20);
+    complex.add(beacon);
+
+    this.scene.add(complex);
+    this.mapObjects.push(complex);
+
+    // 2. Overhead Steel Crash-Test Runway Gantry Arch at z = -26
+    const gantry = new THREE.Group();
+    gantry.position.set(0, 0, -26);
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 7.6, 0.9), hazardMat);
+    pL.position.set(-9.4, 3.8, 0);
+    pL.castShadow = true;
+    const pR = pL.clone();
+    pR.position.x = 9.4;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(20.2, 1.0, 1.1), steelPostMat);
+    beam.position.set(0, 7.6, 0);
+    beam.castShadow = true;
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(10.5, 2.3, 0.3),
+      new THREE.MeshStandardMaterial({
+        map: createGantrySignTexture('ПОЛИГОН КРАШ-ТЕСТ', 'СТЕНА УДАРА • 100 М'),
+        roughness: 0.4,
+      })
+    );
+    signBoard.position.set(0, 7.8, 0.6);
+    gantry.add(pL, pR, beam, signBoard);
+    this.scene.add(gantry);
+    this.mapObjects.push(gantry);
+
+    // 3. Highway Light Poles along the main crash runway
+    const lampMat = new THREE.MeshStandardMaterial({
+      color: 0xfffbeb,
+      emissive: 0xfef3c7,
+      emissiveIntensity: 1.2,
+    });
+    for (let z = 6; z >= -118; z -= 24) {
+      for (const side of [-1, 1]) {
+        const pole = new THREE.Group();
+        pole.position.set(side * 10.6, 0, z);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 8.2, 7), steelPostMat);
+        post.position.y = 4.1;
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 0.16), steelPostMat);
+        arm.position.set(-side * 1.0, 8.1, 0);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.22, 0.45), lampMat);
+        lamp.position.set(-side * 1.9, 7.95, 0);
+        pole.add(post, arm, lamp);
+        this.scene.add(pole);
+        this.mapObjects.push(pole);
+      }
+    }
+
+    // 4. Trackside Steel Guardrails flanking the runway
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.65, 138), steelPostMat);
+      rail.position.set(side * 11.4, 0.68, -58);
+      rail.castShadow = true;
+      this.scene.add(rail);
+      this.mapObjects.push(rail);
+    }
+  }
+
   build(mapId) {
     this.clear();
+    this.buildDetailedHorizonAndSky();
     if (mapId === 'canyon') {
       return this.buildCanyonMap();
     }
@@ -196,31 +541,34 @@ export class MapBuilder {
   }
 
   buildProvingGrounds() {
-    const asphaltTex = createAsphaltTexture();
-    const runwayTex = createRunwayStripeTexture();
+    // Real CC0 photographic PBR textures + normal maps
+    const asphaltTex = loadPhotoTex(this.texLoader, 'asphalt_diff.jpg', 48, 48, true);
+    const asphaltNor = loadPhotoTex(this.texLoader, 'asphalt_nor.jpg', 48, 48, false);
+    const runwayTex = loadPhotoTex(this.texLoader, 'runway_road_diff.jpg', 1, 22, true);
+    const runwayNor = loadPhotoTex(this.texLoader, 'asphalt_nor.jpg', 2, 32, false);
     const hazardTex = createHazardTexture();
 
-    // Load real PBR brick & grass textures from mrdoob/three.js repo
-    const brickTex = this.texLoader.load(TEX_BASE + 'brick_diffuse.jpg');
-    brickTex.wrapS = brickTex.wrapT = THREE.RepeatWrapping;
-    brickTex.repeat.set(4, 2);
-    brickTex.colorSpace = THREE.SRGBColorSpace;
+    const brickTex = loadPhotoTex(this.texLoader, 'brick_diff.jpg', 5, 2, true);
+    const brickNor = loadPhotoTex(this.texLoader, 'brick_nor.jpg', 5, 2, false);
 
-    const brickRough = this.texLoader.load(TEX_BASE + 'brick_roughness.jpg');
-    brickRough.wrapS = brickRough.wrapT = THREE.RepeatWrapping;
-    brickRough.repeat.set(4, 2);
+    const concreteTex = loadPhotoTex(this.texLoader, 'concrete_diff.jpg', 2, 1, true);
+    const concreteNor = loadPhotoTex(this.texLoader, 'concrete_nor.jpg', 2, 1, false);
+    const perimeterConcreteTex = loadPhotoTex(this.texLoader, 'concrete_diff.jpg', 56, 1, true);
+    const perimeterConcreteNor = loadPhotoTex(this.texLoader, 'concrete_nor.jpg', 56, 1, false);
 
-    const grassTex = this.texLoader.load(TEX_BASE + 'terrain/grasslight-big.jpg');
-    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
-    grassTex.repeat.set(36, 36);
-    grassTex.colorSpace = THREE.SRGBColorSpace;
+    const grassMeadowTex = loadPhotoTex(this.texLoader, 'grasslight-big.jpg', 42, 42, true);
+    const grassVergeTex = loadPhotoTex(this.texLoader, 'grass_diff.jpg', 18, 48, true);
+    const woodTex = loadPhotoTex(this.texLoader, 'wood_diff.jpg', 1, 1, true);
+    const metalRampTex = loadPhotoTex(this.texLoader, 'metal_diff.jpg', 2, 3, true);
 
-    // Ground plane
-    const groundGeo = new THREE.PlaneGeometry(520, 520);
+    // Real photo-textured asphalt proving ground pad
+    const groundGeo = new THREE.PlaneGeometry(460, 460);
     const groundMat = new THREE.MeshStandardMaterial({
       map: asphaltTex,
-      roughness: 0.88,
-      metalness: 0.05,
+      normalMap: asphaltNor,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughness: 0.9,
+      metalness: 0.04,
     });
     const groundMesh = new THREE.Mesh(groundGeo, groundMat);
     groundMesh.rotation.x = -Math.PI / 2;
@@ -234,42 +582,69 @@ export class MapBuilder {
     this.world.addBody(groundBody);
     this.mapBodies.push(groundBody);
 
-    // Outer grass apron around the proving ground
-    const apronGeo = new THREE.RingGeometry(240, 620, 48);
+    // Photo-textured grass fields flanking both sides of the asphalt test arena (under pine groves & hangar)
+    const vergeMat = new THREE.MeshStandardMaterial({
+      map: grassVergeTex,
+      color: 0xb7d49a,
+      roughness: 0.96,
+    });
+    for (const side of [-1, 1]) {
+      const verge = new THREE.Mesh(new THREE.PlaneGeometry(156, 412), vergeMat);
+      verge.rotation.x = -Math.PI / 2;
+      verge.position.set(side * 128, 0.012, 0);
+      verge.receiveShadow = true;
+      this.scene.add(verge);
+      this.mapObjects.push(verge);
+    }
+
+    // Outer rich green valley grass apron connecting to foothills
+    const apronGeo = new THREE.RingGeometry(210, 620, 48);
     const apronMat = new THREE.MeshStandardMaterial({
-      map: grassTex,
-      color: 0x8ea67b,
-      roughness: 0.95,
+      map: grassMeadowTex,
+      color: 0x86a86e,
+      roughness: 0.96,
     });
     const apronMesh = new THREE.Mesh(apronGeo, apronMat);
     apronMesh.rotation.x = -Math.PI / 2;
-    apronMesh.position.y = -0.04;
+    apronMesh.position.y = -0.05;
     apronMesh.receiveShadow = true;
     this.scene.add(apronMesh);
     this.mapObjects.push(apronMesh);
 
-    // Main crash-test runway strip
+    // Main crash-test road runway with real track asphalt photo, weathered stripes & tire tracks
     const runwayGeo = new THREE.PlaneGeometry(16, 280);
     const runwayMat = new THREE.MeshStandardMaterial({
       map: runwayTex,
-      roughness: 0.8,
-      metalness: 0.08,
+      normalMap: runwayNor,
+      normalScale: new THREE.Vector2(0.65, 0.65),
+      roughness: 0.84,
+      metalness: 0.06,
     });
     const runwayMesh = new THREE.Mesh(runwayGeo, runwayMat);
     runwayMesh.rotation.x = -Math.PI / 2;
-    runwayMesh.position.set(0, 0.02, -95);
+    runwayMesh.position.set(0, 0.025, -95);
     runwayMesh.receiveShadow = true;
     this.scene.add(runwayMesh);
     this.mapObjects.push(runwayMesh);
 
     const concreteMat = new THREE.MeshStandardMaterial({
-      color: 0x9ca3af,
-      roughness: 0.85,
+      map: concreteTex,
+      normalMap: concreteNor,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.88,
+      metalness: 0.05,
+    });
+    const perimeterWallMat = new THREE.MeshStandardMaterial({
+      map: perimeterConcreteTex,
+      normalMap: perimeterConcreteNor,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.88,
       metalness: 0.05,
     });
     const brickWallMat = new THREE.MeshStandardMaterial({
       map: brickTex,
-      roughnessMap: brickRough,
+      normalMap: brickNor,
+      normalScale: new THREE.Vector2(1.0, 1.0),
       roughness: 0.9,
     });
     const hazardMat = new THREE.MeshStandardMaterial({
@@ -278,53 +653,64 @@ export class MapBuilder {
       metalness: 0.15,
     });
     const rampMat = new THREE.MeshStandardMaterial({
-      color: 0xd97706,
-      roughness: 0.48,
-      metalness: 0.35,
+      map: woodTex,
+      color: 0xe69f3a,
+      roughness: 0.62,
+      metalness: 0.15,
     });
     const steelMat = new THREE.MeshStandardMaterial({
-      color: 0xdc2626,
-      roughness: 0.38,
-      metalness: 0.65,
+      map: metalRampTex,
+      roughness: 0.42,
+      metalness: 0.55,
     });
     const barrelRedMat = new THREE.MeshStandardMaterial({
       color: 0xe11d48,
-      roughness: 0.35,
-      metalness: 0.55,
+      roughness: 0.38,
+      metalness: 0.5,
     });
     const crateMat = new THREE.MeshStandardMaterial({
-      color: 0xb45309,
-      roughness: 0.85,
-      metalness: 0.05,
+      map: woodTex,
+      color: 0xd4ad7e,
+      roughness: 0.86,
+      metalness: 0.04,
     });
+
+    // Build detailed proving grounds hangar, tower, gantry, light poles, guardrails
+    this.buildProvingGroundLandmarks(hazardMat, concreteMat);
+
+    // Roadside pine groves framing the proving grounds runway
+    const groveCoords = [
+      [-64, -20], [-72, -32], [-66, -48], [-78, -62], [-62, -88], [-74, -104],
+      [64, -18], [72, -36], [68, -54], [76, -74], [65, -96], [74, -118],
+      [-55, 22], [-68, 30], [58, 24], [70, 34],
+    ];
+    for (const [gx, gz] of groveCoords) {
+      this.addPineTree(gx, -0.1, gz, 1.0 + (Math.abs(gx + gz) % 3) * 0.25);
+    }
 
     // 1. Massive head-on Crash-Test Concrete & Brick Wall at z = -128
     this.addStaticBox(22, 5.5, 3.2, 0, 2.75, -128, 0, 0, 0, brickWallMat);
     this.addStaticBox(22.2, 1.1, 3.4, 0, 0.55, -128, 0, 0, 0, hazardMat);
 
-    // 2. Suspension Washboard / Speed-Bump Gauntlet (left lane x = -20)
+    // 2. Suspension Washboard / Speed-Bump Gauntlet (left lane x = -22)
     for (let i = 0; i < 14; i++) {
       const zPos = -18 - i * 4.2;
-      const sideOffset = (i % 2 === 0) ? -2.2 : 2.2;
-      // Alternating staggered bumps flex FL/FR/RL/RR suspension independently!
-      this.addStaticBox(5.2, 0.34, 1.35, -20 + sideOffset, 0.12, zPos, 0, 0, 0, hazardMat);
+      const sideOffset = i % 2 === 0 ? -2.2 : 2.2;
+      this.addStaticBox(5.2, 0.34, 1.35, -22 + sideOffset, 0.12, zPos, 0, 0, 0, hazardMat);
     }
 
-    // 3. Dual Stunt Launch Ramps (right lane x = +20 and x = +35)
-    // Low/Medium jump ramp
-    this.addStaticBox(9, 0.6, 13, 20, 1.55, -45, 0.28, 0, 0, rampMat);
-    // Landing deck & down-ramp
-    this.addStaticBox(10, 0.6, 14, 20, 1.55, -78, -0.22, 0, 0, concreteMat);
-    // High mega-jump ramp
-    this.addStaticBox(9, 0.6, 16, 36, 2.8, -56, 0.38, 0, 0, steelMat);
+    // 3. Dual Stunt Launch Ramps (right lane x = +22 and x = +38)
+    this.addStaticBox(9, 0.6, 13, 22, 1.55, -45, 0.28, 0, 0, rampMat);
+    this.addStaticBox(10, 0.6, 14, 22, 1.55, -78, -0.22, 0, 0, concreteMat);
+    this.addStaticBox(9, 0.6, 16, 38, 2.8, -56, 0.38, 0, 0, steelMat);
 
-    // 4. Side/Pole Impact Columns (classic BeamNG steel pole test along x = -38)
+    // 4. Side/Pole Impact Columns along x = -38
     for (let i = 0; i < 5; i++) {
       const zPos = -24 - i * 18;
       this.addStaticBox(0.95, 5.0, 0.95, -38, 2.5, zPos, 0, 0, 0, hazardMat);
     }
 
-    // 5. Destructible Physics Barrel Pyramids right along runway sides & test zone
+    // 5. Destructible Physics Barrel Pyramid on runway
     const pyramidZ = -48;
     for (let row = 0; row < 3; row++) {
       const count = 4 - row;
@@ -335,19 +721,19 @@ export class MapBuilder {
       }
     }
 
-    // Stacked wooden crates to smash at z = -82
+    // Stacked wooden crates at z = -82
     for (let row = 0; row < 3; row++) {
       for (let col = -1; col <= 1; col++) {
         this.addDynamicBox(1.35, 1.35, 1.35, col * 1.45, 0.68 + row * 1.38, -82, 42, crateMat);
       }
     }
 
-    // Jersey concrete barrier row (dynamic, heavy 180 kg each)
+    // Jersey concrete barrier row at z = -104
     for (let i = -2; i <= 2; i++) {
       this.addDynamicBox(2.4, 1.05, 0.85, i * 2.6, 0.54, -104, 180, concreteMat);
     }
 
-    // 6. Moving Hydraulic Crusher / Sweeper Arm on the side pad (x = +16, z = -108)
+    // 6. Moving Hydraulic Crusher / Sweeper Arm on side pad
     const sweeperGeo = new THREE.BoxGeometry(11, 1.5, 1.4);
     const sweeperMesh = new THREE.Mesh(sweeperGeo, hazardMat);
     sweeperMesh.castShadow = true;
@@ -361,7 +747,7 @@ export class MapBuilder {
       material: this.groundMaterial,
     });
     sweeperBody.addShape(new CANNON.Box(new CANNON.Vec3(5.5, 0.75, 0.7)));
-    sweeperBody.position.set(22, 0.95, -108);
+    sweeperBody.position.set(24, 0.95, -108);
     this.world.addBody(sweeperBody);
     this.mapBodies.push(sweeperBody);
 
@@ -377,48 +763,33 @@ export class MapBuilder {
       },
     });
 
-    // Distant perimeter concrete walls so the player never falls off the edge
-    const wallDist = 210;
-    this.addStaticBox(wallDist * 2, 4, 3, 0, 2, -wallDist, 0, 0, 0, concreteMat);
-    this.addStaticBox(wallDist * 2, 4, 3, 0, 2, wallDist, 0, 0, 0, concreteMat);
-    this.addStaticBox(3, 4, wallDist * 2, -wallDist, 2, 0, 0, 0, 0, concreteMat);
-    this.addStaticBox(3, 4, wallDist * 2, wallDist, 2, 0, 0, 0, 0, concreteMat);
-
-    // Scenic distant mountain silhouettes around horizon
-    const mtnMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.95 });
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2;
-      const dist = 290 + (i % 3) * 45;
-      const h = 38 + (i % 4) * 22;
-      const r = 42 + (i % 3) * 18;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), mtnMat);
-      cone.position.set(Math.cos(a) * dist, h / 2 - 2, Math.sin(a) * dist);
-      this.scene.add(cone);
-      this.mapObjects.push(cone);
-    }
+    // Perimeter concrete slab walls (real photo concrete panels)
+    const wallDist = 206;
+    this.addStaticBox(wallDist * 2, 3.2, 2.8, 0, 1.6, -wallDist, 0, 0, 0, perimeterWallMat);
+    this.addStaticBox(wallDist * 2, 3.2, 2.8, 0, 1.6, wallDist, 0, 0, 0, perimeterWallMat);
+    this.addStaticBox(2.8, 3.2, wallDist * 2, -wallDist, 1.6, 0, 0, 0, 0, perimeterWallMat);
+    this.addStaticBox(2.8, 3.2, wallDist * 2, wallDist, 1.6, 0, 0, 0, 0, perimeterWallMat);
 
     return { spawnPos: new THREE.Vector3(0, 1.4, 8), spawnYaw: 0 };
   }
 
   buildCanyonMap() {
-    const grassTex = this.texLoader.load(TEX_BASE + 'terrain/grasslight-big.jpg');
-    grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
-    grassTex.repeat.set(22, 22);
-    grassTex.colorSpace = THREE.SRGBColorSpace;
+    const grassTex = loadPhotoTex(this.texLoader, 'grass_diff.jpg', 28, 28, true);
+    const outerGrassTex = loadPhotoTex(this.texLoader, 'grasslight-big.jpg', 42, 42, true);
+    const woodTex = loadPhotoTex(this.texLoader, 'wood_diff.jpg', 2, 3, true);
+    const rockTex = loadPhotoTex(this.texLoader, 'rock_diff.jpg', 1, 1, true);
 
     const hazardTex = createHazardTexture();
     const hazardMat = new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.6 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.85 });
-    const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.92 });
+    const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, color: 0xc9a070, roughness: 0.84 });
+    const rockMat = new THREE.MeshStandardMaterial({ map: rockTex, roughness: 0.92 });
 
-    // Build rolling 3D Cannon.Heightfield terrain for off-road suspension testing
     const sizeX = 56;
     const sizeZ = 56;
     const elementSize = 5.5;
     const matrix = [];
 
     const heightFn = (wx, wz) => {
-      // Keep spawn zone flat around (0, 0)
       const distSpawn = Math.hypot(wx, wz);
       const flatFactor = Math.min(1, Math.max(0, (distSpawn - 14) / 22));
       const hills =
@@ -450,7 +821,6 @@ export class MapBuilder {
     this.world.addBody(hfBody);
     this.mapBodies.push(hfBody);
 
-    // Build matching Three.js BufferGeometry directly from heightfield matrix
     const planeGeo = new THREE.PlaneGeometry(
       (sizeX - 1) * elementSize,
       (sizeZ - 1) * elementSize,
@@ -460,9 +830,9 @@ export class MapBuilder {
     planeGeo.rotateX(-Math.PI / 2);
     const pos = planeGeo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
-    const cLow = new THREE.Color(0x5b6e49);
-    const cMid = new THREE.Color(0x8c7355);
-    const cHigh = new THREE.Color(0x6b6f75);
+    const cLow = new THREE.Color(0x9ec484);
+    const cMid = new THREE.Color(0xcab494);
+    const cHigh = new THREE.Color(0xa6aeb8);
     const tmpColor = new THREE.Color();
 
     for (let idx = 0; idx < pos.count; idx++) {
@@ -486,7 +856,7 @@ export class MapBuilder {
     const terrainMat = new THREE.MeshStandardMaterial({
       map: grassTex,
       vertexColors: true,
-      roughness: 0.92,
+      roughness: 0.94,
       metalness: 0.02,
     });
     const terrainMesh = new THREE.Mesh(planeGeo, terrainMat);
@@ -494,12 +864,10 @@ export class MapBuilder {
     this.scene.add(terrainMesh);
     this.mapObjects.push(terrainMesh);
 
-    // Wooden stunt ramp leading off a ridge
     const rampZ = -34;
     const rampY = heightFn(0, rampZ) + 1.4;
     this.addStaticBox(8, 0.55, 13, 0, rampY, rampZ, 0.3, 0, 0, woodMat);
 
-    // Rock boulders & crash barriers on trail
     const boulderCoords = [
       [-14, -22], [16, -28], [-24, -55], [22, -62], [8, -88], [-18, -94],
     ];
@@ -508,7 +876,30 @@ export class MapBuilder {
       this.addStaticBox(2.8, 2.4, 2.6, bx, by, bz, 0.2, bx * 0.3, 0.15, rockMat);
     }
 
-    // Crash wall at bottom of canyon hill
+    // Seamless outer valley skirt bridging canyon edges to the distant mountains
+    const canyonApron = new THREE.Mesh(
+      new THREE.RingGeometry(138, 620, 48),
+      new THREE.MeshStandardMaterial({
+        map: outerGrassTex,
+        color: 0x7c9c64,
+        roughness: 0.96,
+      })
+    );
+    canyonApron.rotation.x = -Math.PI / 2;
+    canyonApron.position.y = -0.2;
+    this.scene.add(canyonApron);
+    this.mapObjects.push(canyonApron);
+
+    // Terrain-fitted pine trees scattered on canyon slopes
+    const canyonTrees = [
+      [-32, -18], [-44, -40], [-36, -74], [-48, -102],
+      [30, -24], [46, -48], [38, -78], [52, -96],
+      [-28, 28], [32, 30], [-56, 8], [58, 10],
+    ];
+    for (const [tx, tz] of canyonTrees) {
+      this.addPineTree(tx, heightFn(tx, tz) - 0.3, tz, 0.9 + (Math.abs(tx + tz) % 3) * 0.25);
+    }
+
     const wz = -108;
     this.addStaticBox(16, 4.5, 2.5, 0, heightFn(0, wz) + 2.2, wz, 0, 0, 0, hazardMat);
 
@@ -522,6 +913,9 @@ export class MapBuilder {
     }
     for (const obs of this.movingObstacles) {
       obs.update(timeSeconds);
+    }
+    for (const fn of this.scenicUpdaters) {
+      fn(timeSeconds);
     }
   }
 }

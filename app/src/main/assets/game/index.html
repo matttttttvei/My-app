@@ -17,7 +17,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #0c0f14;
+      background: #1b2432;
       touch-action: none;
     }
     canvas {
@@ -42,20 +42,11 @@
       reportEngineError(reason);
     });
   </script>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
-      }
-    }
-  </script>
 </head>
 <body>
   <script type="module">
     import('./main.js').catch((err) => {
-      reportEngineError('Ошибка загрузки 3D-модуля: ' + (err && err.message ? err.message : err));
+      reportEngineError('Ошибка загрузки 3D-движка: ' + (err && err.message ? err.message : err));
     });
   </script>
 </body>
