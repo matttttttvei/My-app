@@ -1,0 +1,491 @@
+package com.example.ui
+
+import android.annotation.SuppressLint
+import android.graphics.Color as AndroidColor
+import android.util.Log
+import android.view.View
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.webkit.WebViewAssetLoader
+import com.example.R
+import com.example.game.CameraMode
+import com.example.game.GameViewModel
+import com.example.ui.components.AutomaticGearShifter
+import com.example.ui.components.GarageBottomSheet
+import com.example.ui.components.MapBottomSheet
+import com.example.ui.components.PedalsCluster
+import com.example.ui.components.SteeringWheelControl
+import com.example.ui.components.TopTelemetryBar
+import com.example.ui.theme.CarbonBlack
+import com.example.ui.theme.CockpitTextPrimary
+import com.example.ui.theme.CockpitTextSecondary
+import com.example.ui.theme.HudGlassBackground
+import com.example.ui.theme.RacingRed
+import com.example.ui.theme.RussoOneFontFamily
+import com.example.ui.theme.TelemetryAmber
+import java.util.Locale
+
+private class TelemetryJsBridge(
+    private val onTelemetryReceived: (String) -> Unit,
+    private val onErrorReceived: (String) -> Unit
+) {
+    @JavascriptInterface
+    fun onTelemetry(json: String) {
+        onTelemetryReceived(json)
+    }
+
+    @JavascriptInterface
+    fun onEngineError(message: String) {
+        Log.e("CrashDrive3D", "Engine JS error: $message")
+        onErrorReceived(message)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun GameScreen(
+    viewModel: GameViewModel = viewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    fun evalJs(script: String) {
+        webViewRef?.evaluateJavascript(script, null)
+    }
+
+    // Stream steering, gas, brake, and handbrake controls to the 3D engine smoothly
+    val ctrl = uiState.controls
+    LaunchedEffect(ctrl.steer, ctrl.gas, ctrl.brake, ctrl.handbrake) {
+        val cmd = String.format(
+            Locale.US,
+            "window.CarSim && window.CarSim.setControls(%.4f, %.4f, %.4f, %b);",
+            ctrl.steer,
+            ctrl.gas,
+            ctrl.brake,
+            ctrl.handbrake
+        )
+        evalJs(cmd)
+    }
+
+    // Handle Back button cleanly if bottom sheets are open
+    BackHandler(enabled = uiState.showGarageSheet || uiState.showMapSheet) {
+        viewModel.setGarageSheetVisible(false)
+        viewModel.setMapSheetVisible(false)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webViewRef?.destroy()
+            webViewRef = null
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CarbonBlack)
+    ) {
+        val isCompactWidth = maxWidth < 520.dp
+        val wheelSize = if (isCompactWidth) 136.dp else 164.dp
+
+        // 1. Fullscreen Hardware-Accelerated 3D WebGL Viewport (Three.js + Cannon-es)
+        AndroidView(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("threejs_webview"),
+            factory = { ctx ->
+                val assetLoader = WebViewAssetLoader.Builder()
+                    .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(ctx))
+                    .build()
+
+                WebView(ctx).apply {
+                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    setBackgroundColor(AndroidColor.parseColor("#0C0F14"))
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.allowFileAccess = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    settings.cacheMode = WebSettings.LOAD_DEFAULT
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+
+                    addJavascriptInterface(
+                        TelemetryJsBridge(
+                            onTelemetryReceived = { json -> viewModel.onTelemetryJson(json) },
+                            onErrorReceived = { msg -> viewModel.onEngineError(msg) }
+                        ),
+                        "AndroidBridge"
+                    )
+
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                            if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                Log.e(
+                                    "CrashDrive3D",
+                                    "${consoleMessage.message()} (${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})"
+                                )
+                            }
+                            return super.onConsoleMessage(consoleMessage)
+                        }
+                    }
+
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(
+                            view: WebView,
+                            request: WebResourceRequest
+                        ): WebResourceResponse? {
+                            val response = assetLoader.shouldInterceptRequest(request.url) ?: return null
+                            val path = request.url.path.orEmpty().lowercase(Locale.US)
+                            // Enforce strict ES module MIME types so Chromium never blocks local .js modules
+                            when {
+                                path.endsWith(".js") || path.endsWith(".mjs") -> {
+                                    response.mimeType = "text/javascript"
+                                    response.encoding = "utf-8"
+                                }
+                                path.endsWith(".html") -> {
+                                    response.mimeType = "text/html"
+                                    response.encoding = "utf-8"
+                                }
+                            }
+                            val headers = (response.responseHeaders ?: emptyMap()).toMutableMap()
+                            headers["Access-Control-Allow-Origin"] = "*"
+                            response.responseHeaders = headers
+                            return response
+                        }
+
+                        override fun onReceivedError(
+                            view: WebView,
+                            request: WebResourceRequest,
+                            error: WebResourceError
+                        ) {
+                            super.onReceivedError(view, request, error)
+                            if (request.isForMainFrame) {
+                                viewModel.onEngineError(error.description?.toString() ?: "WebView load error")
+                            }
+                        }
+                    }
+
+                    loadUrl("https://appassets.androidplatform.net/assets/game/index.html")
+                    webViewRef = this
+                }
+            }
+        )
+
+        // 2. Touch-drag orbit camera surface when in Free Orbit camera mode
+        if (uiState.cameraMode == CameraMode.ORBIT) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            val cmd = String.format(
+                                Locale.US,
+                                "window.CarSim && window.CarSim.orbitDrag(%.2f, %.2f);",
+                                dragAmount.x,
+                                dragAmount.y
+                            )
+                            evalJs(cmd)
+                        }
+                    }
+            )
+        }
+
+        // 3. Top Telemetry HUD & Action Bar (Respecting camera notch & status bar insets)
+        TopTelemetryBar(
+            telemetry = uiState.telemetry,
+            cameraMode = uiState.cameraMode,
+            isSlowMo = uiState.isSlowMo,
+            isSoundEnabled = uiState.isSoundEnabled,
+            onRepair = { evalJs("window.CarSim && window.CarSim.repairCar();") },
+            onReset = { evalJs("window.CarSim && window.CarSim.resetCar();") },
+            onCycleCamera = {
+                val next = viewModel.cycleCamera()
+                evalJs("window.CarSim && window.CarSim.setCamera('${next.id}');")
+            },
+            onToggleSlowMo = {
+                val enabled = viewModel.toggleSlowMo()
+                evalJs("window.CarSim && window.CarSim.setSlowMo($enabled);")
+            },
+            onOpenGarage = { viewModel.setGarageSheetVisible(true) },
+            onOpenMap = { viewModel.setMapSheetVisible(true) },
+            onToggleSound = {
+                val enabled = viewModel.toggleSound()
+                evalJs("window.CarSim && window.CarSim.setSoundEnabled($enabled);")
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+
+        // 4. Engine Destroyed Alert Pill with One-Tap Instant Repair
+        AnimatedVisibility(
+            visible = uiState.telemetry.isWrecked,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 24.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(RacingRed.copy(alpha = 0.9f))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(16.dp))
+                    .clickable { evalJs("window.CarSim && window.CarSim.repairCar();") }
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("wrecked_repair_banner")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = stringResource(R.string.engine_stalled),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White
+                )
+                Icon(
+                    imageVector = Icons.Filled.Build,
+                    contentDescription = stringResource(R.string.btn_repair),
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // 5. Bottom Ergonomic Automotive Cockpit Controls:
+        // Left: Steering Wheel | Center: Automatic Gearbox (P-R-N-D) | Right: Brake & Gas Pedals
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = if (isCompactWidth) 10.dp else 20.dp, vertical = 10.dp)
+        ) {
+            SteeringWheelControl(
+                steerValue = uiState.controls.steer,
+                onSteerChanged = { steer, active -> viewModel.onSteerChanged(steer, active) },
+                wheelSize = wheelSize
+            )
+
+            AutomaticGearShifter(
+                currentMode = uiState.telemetry.gearMode,
+                autoGear = uiState.telemetry.autoGear,
+                onSelectGear = { mode ->
+                    viewModel.onGearModeSelected(mode)
+                    evalJs("window.CarSim && window.CarSim.setGearMode('${mode.code}');")
+                }
+            )
+
+            PedalsCluster(
+                gasValue = uiState.controls.gas,
+                brakeValue = uiState.controls.brake,
+                handbrakePressed = uiState.controls.handbrake,
+                onGasChanged = { viewModel.onGasChanged(it) },
+                onBrakeChanged = { viewModel.onBrakeChanged(it) },
+                onHandbrakeChanged = { viewModel.onHandbrakeChanged(it) },
+                compact = isCompactWidth
+            )
+        }
+
+        // 6. Subtle Model Loading Pill while fetching real Ferrari GLB from CDN
+        AnimatedVisibility(
+            visible = uiState.isEngineReady && uiState.telemetry.modelStatus == "loading_model",
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 122.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(HudGlassBackground)
+                    .border(1.dp, TelemetryAmber.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            ) {
+                CircularProgressIndicator(
+                    color = TelemetryAmber,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = stringResource(R.string.loading_model),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = CockpitTextPrimary
+                )
+            }
+        }
+
+        // 7. Initial Engine Boot Splash Overlay
+        AnimatedVisibility(
+            visible = !uiState.isEngineReady,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(CarbonBlack.copy(alpha = 0.92f))
+                    .testTag("loading_overlay")
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        fontFamily = RussoOneFontFamily,
+                        fontSize = 32.sp,
+                        color = RacingRed
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    if (uiState.engineError != null) {
+                        Text(
+                            text = uiState.engineError.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TelemetryAmber,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(RacingRed)
+                                .clickable {
+                                    viewModel.onRetryEngine()
+                                    webViewRef?.reload()
+                                }
+                                .padding(horizontal = 22.dp, vertical = 12.dp)
+                                .testTag("btn_retry_engine")
+                        ) {
+                            Text(
+                                text = "Повторить загрузку",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                        }
+                    } else {
+                        CircularProgressIndicator(
+                            color = TelemetryAmber,
+                            strokeWidth = 3.dp,
+                            modifier = Modifier.size(38.dp)
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = stringResource(R.string.loading_engine),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CockpitTextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        // 8. Garage & Suspension Tuning Bottom Sheet
+        if (uiState.showGarageSheet) {
+            GarageBottomSheet(
+                selectedVehicle = uiState.selectedVehicle,
+                suspensionStiffness = uiState.suspensionStiffness,
+                suspensionHeight = uiState.suspensionHeight,
+                onSelectVehicle = { vehicle ->
+                    viewModel.onVehicleSelected(vehicle)
+                    evalJs("window.CarSim && window.CarSim.setVehicle('${vehicle.id}');")
+                },
+                onSuspensionChanged = { stiffness, height ->
+                    viewModel.updateSuspensionTuning(stiffness, height)
+                    val cmd = String.format(
+                        Locale.US,
+                        "window.CarSim && window.CarSim.setSuspensionTuning(%.3f, %.3f);",
+                        stiffness,
+                        height
+                    )
+                    evalJs(cmd)
+                },
+                onDismiss = { viewModel.setGarageSheetVisible(false) }
+            )
+        }
+
+        // 9. Proving Grounds Map Selection Bottom Sheet
+        if (uiState.showMapSheet) {
+            MapBottomSheet(
+                selectedMap = uiState.selectedMap,
+                onSelectMap = { map ->
+                    viewModel.onMapSelected(map)
+                    evalJs("window.CarSim && window.CarSim.setMap('${map.id}');")
+                },
+                onDismiss = { viewModel.setMapSheetVisible(false) }
+            )
+        }
+    }
+}

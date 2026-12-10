@@ -1,0 +1,6 @@
+{
+  "name": "КрашДрайв 3D",
+  "description": "3D автосимулятор с физикой подвески, деформацией кузова, рулём, педалями и АКПП на базе Three.js и Cannon-es",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

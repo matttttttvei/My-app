@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>КрашДрайв 3D</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0c0f14;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+  <script>
+    function reportEngineError(msg) {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.onEngineError === 'function') {
+          window.AndroidBridge.onEngineError(String(msg || 'Unknown engine error'));
+        }
+      } catch (_) {}
+    }
+    window.addEventListener('error', function (e) {
+      reportEngineError(e.message || 'Script error');
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      var reason = e.reason && e.reason.message ? e.reason.message : String(e.reason);
+      reportEngineError(reason);
+    });
+  </script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+        "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <script type="module">
+    import('./main.js').catch((err) => {
+      reportEngineError('Ошибка загрузки 3D-модуля: ' + (err && err.message ? err.message : err));
+    });
+  </script>
+</body>
+</html>
