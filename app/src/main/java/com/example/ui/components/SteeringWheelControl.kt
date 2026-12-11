@@ -55,7 +55,7 @@ fun SteeringWheelControl(
                     val cx = size.width / 2f
                     val cy = size.height / 2f
 
-                    var accumAngle = latestSteer * 165f
+                    var accumAngle = latestSteer * 125f
                     var prevAngle = Math.toDegrees(
                         atan2((down.position.y - cy).toDouble(), (down.position.x - cx).toDouble())
                     ).toFloat()
@@ -81,16 +81,16 @@ fun SteeringWheelControl(
                             if (diff > 180f) diff -= 360f
                             if (diff < -180f) diff += 360f
                             prevAngle = curAngle
-                            diff * 1.68f
+                            diff * 1.95f
                         } else {
-                            // Near center hub: instant horizontal swipe steering
+                            // Near center hub: instant full-lock horizontal swipe
                             val stepX = change.position.x - prevX
-                            stepX * 2.25f
+                            stepX * 2.65f
                         }
                         prevX = change.position.x
 
-                        accumAngle = (accumAngle + deltaDeg).coerceIn(-165f, 165f)
-                        latestCallback((accumAngle / 165f).coerceIn(-1f, 1f), true)
+                        accumAngle = (accumAngle + deltaDeg).coerceIn(-125f, 125f)
+                        latestCallback((accumAngle / 125f).coerceIn(-1f, 1f), true)
                         change.consume()
                     }
                     latestCallback(latestSteer, false)

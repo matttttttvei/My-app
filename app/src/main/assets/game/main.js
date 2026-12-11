@@ -162,12 +162,13 @@ class CrashDriveEngine {
     const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
     const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 600);
 
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Cap pixel ratio to 1.3 for silky 60 FPS on high-DPI mobile screens
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.3));
     this.renderer.setSize(w, h);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.94;
+    this.renderer.toneMappingExposure = 0.96;
     document.body.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(58, w / h, 0.15, 1450);
@@ -228,19 +229,19 @@ class CrashDriveEngine {
     this.hemiLight = new THREE.HemisphereLight(0xaad4f5, 0x2d362a, 0.62);
     this.scene.add(this.hemiLight);
 
-    // Primary angled sunlight (grazing angle emphasizes PBR normal-map light-illusion relief!)
+    // Primary angled sunlight (1024 shadow map for 4x faster mobile GPU shadow pass)
     this.sunLight = new THREE.DirectionalLight(0xfff1d6, 2.45);
     this.sunLight.position.set(46, 38, 32);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 190;
-    const d = 52;
+    this.sunLight.shadow.mapSize.set(1024, 1024);
+    this.sunLight.shadow.camera.near = 6;
+    this.sunLight.shadow.camera.far = 150;
+    const d = 38;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0004;
+    this.sunLight.shadow.bias = -0.0005;
     this.sunLight.shadow.normalBias = 0.025;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
@@ -491,10 +492,21 @@ class CrashDriveEngine {
     if (this.car.wheelBurst[0] || this.car.wheelBurst[2]) extraPull += 0.09;
     if (this.car.wheelBurst[1] || this.car.wheelBurst[3]) extraPull -= 0.09;
 
-    const speedFactor = Math.max(0.36, 1.0 - this.speedKmh / 270);
+    // Generous steering angle retention so cars never understeer ("не доворачивает")!
+    const speedFactor = Math.max(0.46, 1.0 - this.speedKmh / 340);
     const cannonSteer = -this.smoothSteer * spec.maxSteer * speedFactor + extraPull;
     vehicle.setSteeringValue(cannonSteer, 0);
     vehicle.setSteeringValue(cannonSteer, 1);
+
+    // Responsive cornering yaw-bite assist when front wheels are grounded (eliminates sluggish plow-understeer!)
+    const frontGrounded = vehicle.wheelInfos[0]?.isInContact || vehicle.wheelInfos[1]?.isInContact;
+    if (frontGrounded && Math.abs(this.smoothSteer) > 0.03 && this.speedKmh > 2.5) {
+      const dirSign = forwardSpeedMs >= -0.2 ? -1 : 1;
+      const turnRamp = Math.min(1.0, this.speedKmh / 16.0);
+      const highSpeedTrim = Math.max(0.48, 1.0 - this.speedKmh / 290);
+      const yawTorque = dirSign * this.smoothSteer * spec.mass * 3.1 * turnRamp * highSpeedTrim;
+      body.torque.y += yawTorque;
+    }
 
     // Aerodynamic downforce at speed keeps heavy cars planted on asphalt & curves
     if (this.speedKmh > 28) {
@@ -676,10 +688,10 @@ class CrashDriveEngine {
     vehicle.setBrake(brakeForce * 0.85 + rearBrakeExtra, 2);
     vehicle.setBrake(brakeForce * 0.85 + rearBrakeExtra, 3);
 
-    // Update wheel grip (handbrake drift + blown tire grip loss)
+    // Update wheel grip (front-biased cornering bite + handbrake drift + blown tire grip loss)
     for (let i = 0; i < 4; i++) {
-      let grip = spec.frictionSlip;
-      if (i >= 2 && handbrake) grip *= 0.30;
+      let grip = i < 2 ? spec.frictionSlip * 1.28 : spec.frictionSlip;
+      if (i >= 2 && handbrake) grip *= 0.28;
       if (this.car.wheelBurst[i]) grip *= 0.42;
       vehicle.wheelInfos[i].frictionSlip = grip;
     }
@@ -1018,8 +1030,8 @@ class CrashDriveEngine {
     this.simTime += dt;
 
     this.stepDrivetrain(dt);
-    // Fixed 60Hz physics step with up to 6 substeps + Cannon-es interpolation eliminates high-speed jitter!
-    this.world.step(1 / 60, dt, 6);
+    // Fixed 60Hz physics step capped at 3 substeps prevents FPS spiral-of-death on mobile CPUs
+    this.world.step(1 / 60, dt, 3);
     this.mapBuilder.update(this.simTime);
     this.car.syncVisuals(dt);
     this.updateParticles(dt);

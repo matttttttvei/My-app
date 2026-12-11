@@ -134,47 +134,55 @@ fun GarageBottomSheet(
 
             HorizontalDivider(color = CarbonOutline, modifier = Modifier.padding(vertical = 4.dp))
 
-            // Control Mode Selector (Simple vs Complex)
+            // Control Mode Selector (4 modes: Wheel/Arrows × Simple/Complex)
             Text(
                 text = stringResource(R.string.control_mode_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = CockpitTextPrimary
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                ControlMode.entries.forEach { mode ->
-                    val isSelected = mode == controlMode
-                    val accent = if (mode == ControlMode.SIMPLE) TelemetryGreen else TelemetryAmber
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) accent.copy(alpha = 0.16f) else CarbonSurfaceElevated
-                        ),
-                        border = BorderStroke(
-                            width = if (isSelected) 1.5.dp else 1.dp,
-                            color = if (isSelected) accent else CarbonOutline
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onSelectControlMode(mode) }
-                            .testTag("select_control_mode_${mode.id}")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ControlMode.entries.chunked(2).forEach { rowModes ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                            modifier = Modifier.padding(12.dp)
-                        ) {
-                            Text(
-                                text = mode.labelRu,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (isSelected) accent else CockpitTextPrimary
-                            )
-                            Text(
-                                text = mode.descRu,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = CockpitTextSecondary
-                            )
+                        rowModes.forEach { mode ->
+                            val isSelected = mode == controlMode
+                            val accent = when {
+                                mode.useArrows && mode.isSimpleDrive -> TelemetryCyan
+                                mode.isSimpleDrive -> TelemetryGreen
+                                else -> TelemetryAmber
+                            }
+                            Card(
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isSelected) accent.copy(alpha = 0.16f) else CarbonSurfaceElevated
+                                ),
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) accent else CarbonOutline
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { onSelectControlMode(mode) }
+                                    .testTag("select_control_mode_${mode.id}")
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    modifier = Modifier.padding(11.dp)
+                                ) {
+                                    Text(
+                                        text = mode.labelRu,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (isSelected) accent else CockpitTextPrimary
+                                    )
+                                    Text(
+                                        text = mode.descRu,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CockpitTextSecondary
+                                    )
+                                }
+                            }
                         }
                     }
                 }

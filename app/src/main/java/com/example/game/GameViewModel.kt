@@ -99,7 +99,8 @@ class GameViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 controlMode = mode,
-                telemetry = if (mode == ControlMode.SIMPLE) {
+                controls = state.controls.copy(steer = 0f, isSteeringActive = false),
+                telemetry = if (mode.isSimpleDrive) {
                     state.telemetry.copy(gearMode = GearMode.D)
                 } else {
                     state.telemetry
@@ -109,11 +110,7 @@ class GameViewModel : ViewModel() {
     }
 
     fun toggleControlMode(): ControlMode {
-        val next = if (_uiState.value.controlMode == ControlMode.COMPLEX) {
-            ControlMode.SIMPLE
-        } else {
-            ControlMode.COMPLEX
-        }
+        val next = _uiState.value.controlMode.next()
         setControlMode(next)
         return next
     }

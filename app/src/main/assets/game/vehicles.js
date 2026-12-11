@@ -30,7 +30,7 @@ export const VEHICLE_SPECS = {
     rollInfluence: 0.10,
     maxEngineForce: 9400,
     maxBrakeForce: 175,
-    maxSteer: 0.58,
+    maxSteer: 0.72,
     maxRpm: 7600,
     audioPitch: 1.05,
     awd: false,
@@ -60,7 +60,7 @@ export const VEHICLE_SPECS = {
     rollInfluence: 0.08,
     maxEngineForce: 10500,
     maxBrakeForce: 190,
-    maxSteer: 0.58,
+    maxSteer: 0.72,
     maxRpm: 8800,
     audioPitch: 1.28,
     awd: false,
@@ -90,7 +90,7 @@ export const VEHICLE_SPECS = {
     rollInfluence: 0.13,
     maxEngineForce: 8800,
     maxBrakeForce: 168,
-    maxSteer: 0.58,
+    maxSteer: 0.74,
     maxRpm: 6800,
     audioPitch: 0.96,
     awd: false,
@@ -120,7 +120,7 @@ export const VEHICLE_SPECS = {
     rollInfluence: 0.16,
     maxEngineForce: 11800,
     maxBrakeForce: 215,
-    maxSteer: 0.54,
+    maxSteer: 0.66,
     maxRpm: 5800,
     audioPitch: 0.76,
     awd: true,
@@ -360,11 +360,8 @@ function createArchedFenderGeometry(length, height, thickness, archOffsetZ, arch
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: thickness,
-    bevelEnabled: true,
-    bevelThickness: 0.025,
-    bevelSize: 0.02,
-    bevelSegments: 2,
-    curveSegments: 14,
+    bevelEnabled: false,
+    curveSegments: 10,
   });
   // Rotate so shape X maps to vehicle Z (front-to-back) and extrude depth maps to vehicle X (width)
   geo.translate(0, 0, -thickness * 0.5);
@@ -386,10 +383,7 @@ function createSculptedRoofGeometry(width, height, length) {
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: width,
-    bevelEnabled: true,
-    bevelThickness: 0.04,
-    bevelSize: 0.035,
-    bevelSegments: 2,
+    bevelEnabled: false,
   });
   geo.translate(0, 0, -hw);
   geo.rotateY(Math.PI / 2);
@@ -598,13 +592,13 @@ export class DeformableVehicle {
     this.onCollideCallback = onCollideCallback;
     this.resetDamageState();
 
-    // 1. Cannon-es Chassis RigidBody (heavy, solid rotational inertia & low center of mass)
+    // 1. Cannon-es Chassis RigidBody (heavy, solid weight with crisp yaw response)
     const [hx, hy, hz] = this.spec.chassisHalfExtents;
     this.chassisBody = new CANNON.Body({
       mass: this.spec.mass,
       material: this.chassisMaterial,
-      angularDamping: 0.52,
-      linearDamping: 0.035,
+      angularDamping: 0.24,
+      linearDamping: 0.03,
     });
     this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)), new CANNON.Vec3(0, -0.06, 0));
     this.chassisBody.addShape(
@@ -707,11 +701,11 @@ export class DeformableVehicle {
       metalness: 0.55,
     });
 
-    const helixCurve = new HelixSpringCurve(0.068, 7.5, 1.0);
-    const coilGeo = new THREE.TubeGeometry(helixCurve, 72, 0.014, 7, false);
-    const lowerDamperGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.52, 10);
-    const upperPistonGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.65, 8);
-    const armGeo = new THREE.CylinderGeometry(0.022, 0.022, 1.0, 8);
+    const helixCurve = new HelixSpringCurve(0.068, 6.5, 1.0);
+    const coilGeo = new THREE.TubeGeometry(helixCurve, 34, 0.015, 5, false);
+    const lowerDamperGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.52, 8);
+    const upperPistonGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.65, 6);
+    const armGeo = new THREE.CylinderGeometry(0.022, 0.022, 1.0, 6);
     const caliperGeo = new THREE.BoxGeometry(0.08, 0.16, 0.11);
 
     this.suspensionRigs = [];
@@ -782,7 +776,10 @@ export class DeformableVehicle {
     for (let i = 0; i < 2; i++) {
       const working = this.headlightsEnabled && !this.headlightsBroken[i];
       if (this.headlightSpots[i]) {
-        this.headlightSpots[i].intensity = working ? (this.isNightMode ? 48 : 8) : 0;
+        // Cull expensive per-pixel SpotLight evaluation during bright daytime for 60 FPS!
+        const activeSpot = working && this.isNightMode;
+        this.headlightSpots[i].visible = activeSpot;
+        this.headlightSpots[i].intensity = activeSpot ? 48 : 0;
       }
       if (this.headlightCones[i]) {
         this.headlightCones[i].visible = working && this.isNightMode;
@@ -940,16 +937,13 @@ export class DeformableVehicle {
     this.visualRoot = root;
     this.chassisGroup.add(root);
 
+    // Fast glossy metallic automotive finish (avoids heavy dual-lobe MeshPhysicalMaterial clearcoat on mobile GPUs!)
     const makePaintMat = () =>
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: this.spec.bodyColor,
-        metalness: 0.64,
-        roughness: 0.17,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
-        envMapIntensity: 1.05,
-        bumpMap: this.flakeBumpTexture,
-        bumpScale: 0.003,
+        metalness: 0.66,
+        roughness: 0.19,
+        envMapIntensity: 1.15,
       });
 
     const frameSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e242e, roughness: 0.62, metalness: 0.78 });
@@ -962,11 +956,10 @@ export class DeformableVehicle {
     const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.82, metalness: 0.08 });
     const radMat = new THREE.MeshStandardMaterial({ map: this.radiatorTexture, roughness: 0.45, metalness: 0.72 });
 
-    this.intactGlassMat = new THREE.MeshPhysicalMaterial({
+    this.intactGlassMat = new THREE.MeshStandardMaterial({
       color: 0x09101d,
-      metalness: 0.18,
-      roughness: 0.05,
-      clearcoat: 1.0,
+      metalness: 0.88,
+      roughness: 0.08,
       transparent: true,
       opacity: 0.72,
       envMapIntensity: 1.15,
@@ -1271,17 +1264,14 @@ export class DeformableVehicle {
     const isSedan = style === 'sedan';
     const isGT = style === 'ferrari';
 
+    const decalTex = isSedan ? createCrashTestDecalTexture('#e67e00') : null;
     const makePaintMat = (useDecal = false) =>
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: this.spec.bodyColor,
-        map: useDecal && isSedan ? createCrashTestDecalTexture('#e67e00') : null,
-        metalness: isGT ? 0.66 : isSedan ? 0.56 : 0.48,
-        roughness: isGT ? 0.16 : isSedan ? 0.19 : 0.24,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.06,
-        envMapIntensity: 1.02,
-        bumpMap: this.flakeBumpTexture,
-        bumpScale: 0.003,
+        map: useDecal ? decalTex : null,
+        metalness: isGT ? 0.68 : isSedan ? 0.60 : 0.48,
+        roughness: isGT ? 0.18 : isSedan ? 0.20 : 0.25,
+        envMapIntensity: 1.12,
       });
 
     const trimMat = new THREE.MeshStandardMaterial({
@@ -1303,14 +1293,13 @@ export class DeformableVehicle {
     });
     const frameSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e242e, roughness: 0.65, metalness: 0.75 });
 
-    this.intactGlassMat = new THREE.MeshPhysicalMaterial({
+    this.intactGlassMat = new THREE.MeshStandardMaterial({
       color: 0x09101d,
-      metalness: 0.18,
-      roughness: 0.06,
-      clearcoat: 1.0,
+      metalness: 0.88,
+      roughness: 0.08,
       transparent: true,
       opacity: 0.74,
-      envMapIntensity: 1.1,
+      envMapIntensity: 1.12,
     });
     this.crackedGlassMat = new THREE.MeshStandardMaterial({
       map: this.crackedTexture,
@@ -1637,15 +1626,11 @@ export class DeformableVehicle {
     }
     this.wheelGroups = [];
 
-    const bodyPaintMat = new THREE.MeshPhysicalMaterial({
+    const bodyPaintMat = new THREE.MeshStandardMaterial({
       color: 0xc81018,
-      metalness: 0.66,
-      roughness: 0.16,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 1.08,
-      bumpMap: this.flakeBumpTexture,
-      bumpScale: 0.0025,
+      metalness: 0.68,
+      roughness: 0.18,
+      envMapIntensity: 1.15,
     });
     const detailsMat = new THREE.MeshStandardMaterial({
       color: 0xb0b8c4,

@@ -218,7 +218,12 @@ private fun ActionButtonsRowContent(
     HudActionPill(
         icon = Icons.Filled.SportsEsports,
         label = controlMode.shortRu,
-        highlightColor = if (controlMode == ControlMode.SIMPLE) TelemetryGreen else TelemetryAmber,
+        highlightColor = when {
+            controlMode.useArrows && controlMode.isSimpleDrive -> TelemetryCyan
+            controlMode.useArrows -> TelemetryAmber
+            controlMode.isSimpleDrive -> TelemetryGreen
+            else -> TelemetryAmber
+        },
         testTagName = "btn_control_mode",
         onClick = onToggleControlMode
     )

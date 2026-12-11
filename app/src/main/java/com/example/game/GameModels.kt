@@ -9,12 +9,54 @@ enum class GearMode(val code: String) {
 
 enum class ControlMode(
     val id: String,
+    val engineMode: String,
+    val useArrows: Boolean,
+    val isSimpleDrive: Boolean,
     val labelRu: String,
     val shortRu: String,
     val descRu: String
 ) {
-    COMPLEX("complex", "Сложный (АКПП)", "СЛОЖН", "Коробка P/R/N/D, тормоз и газ"),
-    SIMPLE("simple", "Простой", "ПРОСТ", "Газ, движение назад и руль")
+    WHEEL_COMPLEX(
+        id = "wheel_complex",
+        engineMode = "complex",
+        useArrows = false,
+        isSimpleDrive = false,
+        labelRu = "Руль + АКПП",
+        shortRu = "РУЛЬ·АКПП",
+        descRu = "Руль, коробка P/R/N/D, тормоз и газ"
+    ),
+    WHEEL_SIMPLE(
+        id = "wheel_simple",
+        engineMode = "simple",
+        useArrows = false,
+        isSimpleDrive = true,
+        labelRu = "Руль + Газ/Назад",
+        shortRu = "РУЛЬ·ПРОСТ",
+        descRu = "Руль, газ и движение назад"
+    ),
+    ARROWS_SIMPLE(
+        id = "arrows_simple",
+        engineMode = "simple",
+        useArrows = true,
+        isSimpleDrive = true,
+        labelRu = "Стрелки + Газ/Назад",
+        shortRu = "◀▶·ПРОСТ",
+        descRu = "Стрелки право/лево, газ и назад"
+    ),
+    ARROWS_COMPLEX(
+        id = "arrows_complex",
+        engineMode = "complex",
+        useArrows = true,
+        isSimpleDrive = false,
+        labelRu = "Стрелки + АКПП",
+        shortRu = "◀▶·АКПП",
+        descRu = "Стрелки право/лево и коробка P/R/N/D"
+    );
+
+    fun next(): ControlMode {
+        val list = entries
+        return list[(ordinal + 1) % list.size]
+    }
 }
 
 enum class EngineStage(val code: String, val labelRu: String) {
@@ -102,7 +144,7 @@ data class GameUiState(
     val selectedVehicle: VehicleType = VehicleType.MODULAR,
     val selectedMap: MapType = MapType.PROVING,
     val cameraMode: CameraMode = CameraMode.CHASE,
-    val controlMode: ControlMode = ControlMode.COMPLEX,
+    val controlMode: ControlMode = ControlMode.WHEEL_COMPLEX,
     val isSlowMo: Boolean = false,
     val isSoundEnabled: Boolean = true,
     val isNightMode: Boolean = false,

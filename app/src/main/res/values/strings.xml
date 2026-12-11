@@ -47,6 +47,8 @@
     <string name="suspension_height">Клиренс подвески</string>
     <string name="close_dialog">Закрыть</string>
     <string name="steering_wheel_cd">Рулевое колесо</string>
+    <string name="steer_left_cd">Поворот налево</string>
+    <string name="steer_right_cd">Поворот направо</string>
     <string name="gas_pedal_cd">Педаль газа</string>
     <string name="brake_pedal_cd">Педаль тормоза</string>
     <string name="handbrake_cd">Ручной тормоз</string>
