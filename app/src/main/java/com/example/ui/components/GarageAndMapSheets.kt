@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.game.ControlMode
 import com.example.game.MapType
 import com.example.game.VehicleType
 import com.example.ui.theme.CarbonOutline
@@ -45,15 +46,18 @@ import com.example.ui.theme.CockpitTextSecondary
 import com.example.ui.theme.RacingRed
 import com.example.ui.theme.TelemetryAmber
 import com.example.ui.theme.TelemetryCyan
+import com.example.ui.theme.TelemetryGreen
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GarageBottomSheet(
     selectedVehicle: VehicleType,
+    controlMode: ControlMode,
     suspensionStiffness: Float,
     suspensionHeight: Float,
     onSelectVehicle: (VehicleType) -> Unit,
+    onSelectControlMode: (ControlMode) -> Unit,
     onSuspensionChanged: (stiffness: Float, height: Float) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -122,6 +126,54 @@ fun GarageBottomSheet(
                                 contentDescription = null,
                                 tint = RacingRed,
                                 modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = CarbonOutline, modifier = Modifier.padding(vertical = 4.dp))
+
+            // Control Mode Selector (Simple vs Complex)
+            Text(
+                text = stringResource(R.string.control_mode_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = CockpitTextPrimary
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                ControlMode.entries.forEach { mode ->
+                    val isSelected = mode == controlMode
+                    val accent = if (mode == ControlMode.SIMPLE) TelemetryGreen else TelemetryAmber
+                    Card(
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSelected) accent.copy(alpha = 0.16f) else CarbonSurfaceElevated
+                        ),
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) accent else CarbonOutline
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onSelectControlMode(mode) }
+                            .testTag("select_control_mode_${mode.id}")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Text(
+                                text = mode.labelRu,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) accent else CockpitTextPrimary
+                            )
+                            Text(
+                                text = mode.descRu,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CockpitTextSecondary
                             )
                         }
                     }

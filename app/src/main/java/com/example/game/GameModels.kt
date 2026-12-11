@@ -7,6 +7,16 @@ enum class GearMode(val code: String) {
     D("D")
 }
 
+enum class ControlMode(
+    val id: String,
+    val labelRu: String,
+    val shortRu: String,
+    val descRu: String
+) {
+    COMPLEX("complex", "Сложный (АКПП)", "СЛОЖН", "Коробка P/R/N/D, тормоз и газ"),
+    SIMPLE("simple", "Простой", "ПРОСТ", "Газ, движение назад и руль")
+}
+
 enum class EngineStage(val code: String, val labelRu: String) {
     OK("OK", "НОРМА"),
     MIN("MIN", "МИНИМУМ"),
@@ -92,6 +102,7 @@ data class GameUiState(
     val selectedVehicle: VehicleType = VehicleType.MODULAR,
     val selectedMap: MapType = MapType.PROVING,
     val cameraMode: CameraMode = CameraMode.CHASE,
+    val controlMode: ControlMode = ControlMode.COMPLEX,
     val isSlowMo: Boolean = false,
     val isSoundEnabled: Boolean = true,
     val isNightMode: Boolean = false,

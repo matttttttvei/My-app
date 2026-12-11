@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SlowMotionVideo
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.CameraMode
+import com.example.game.ControlMode
 import com.example.game.EngineStage
 import com.example.game.GearMode
 import com.example.game.TelemetryState
@@ -76,6 +78,7 @@ import kotlin.math.hypot
 fun TopTelemetryBar(
     telemetry: TelemetryState,
     cameraMode: CameraMode,
+    controlMode: ControlMode,
     isSlowMo: Boolean,
     isSoundEnabled: Boolean,
     isNightMode: Boolean,
@@ -84,6 +87,7 @@ fun TopTelemetryBar(
     onRepair: () -> Unit,
     onReset: () -> Unit,
     onCycleCamera: () -> Unit,
+    onToggleControlMode: () -> Unit,
     onToggleSlowMo: () -> Unit,
     onToggleNightMode: () -> Unit,
     onToggleHeadlights: () -> Unit,
@@ -110,6 +114,7 @@ fun TopTelemetryBar(
                 ActionButtonsRowContent(
                     telemetry = telemetry,
                     cameraMode = cameraMode,
+                    controlMode = controlMode,
                     isSlowMo = isSlowMo,
                     isSoundEnabled = isSoundEnabled,
                     isNightMode = isNightMode,
@@ -118,6 +123,7 @@ fun TopTelemetryBar(
                     onRepair = onRepair,
                     onReset = onReset,
                     onCycleCamera = onCycleCamera,
+                    onToggleControlMode = onToggleControlMode,
                     onToggleSlowMo = onToggleSlowMo,
                     onToggleNightMode = onToggleNightMode,
                     onToggleHeadlights = onToggleHeadlights,
@@ -152,6 +158,7 @@ fun TopTelemetryBar(
                 ActionButtonsRowContent(
                     telemetry = telemetry,
                     cameraMode = cameraMode,
+                    controlMode = controlMode,
                     isSlowMo = isSlowMo,
                     isSoundEnabled = isSoundEnabled,
                     isNightMode = isNightMode,
@@ -160,6 +167,7 @@ fun TopTelemetryBar(
                     onRepair = onRepair,
                     onReset = onReset,
                     onCycleCamera = onCycleCamera,
+                    onToggleControlMode = onToggleControlMode,
                     onToggleSlowMo = onToggleSlowMo,
                     onToggleNightMode = onToggleNightMode,
                     onToggleHeadlights = onToggleHeadlights,
@@ -176,6 +184,7 @@ fun TopTelemetryBar(
 private fun ActionButtonsRowContent(
     telemetry: TelemetryState,
     cameraMode: CameraMode,
+    controlMode: ControlMode,
     isSlowMo: Boolean,
     isSoundEnabled: Boolean,
     isNightMode: Boolean,
@@ -184,6 +193,7 @@ private fun ActionButtonsRowContent(
     onRepair: () -> Unit,
     onReset: () -> Unit,
     onCycleCamera: () -> Unit,
+    onToggleControlMode: () -> Unit,
     onToggleSlowMo: () -> Unit,
     onToggleNightMode: () -> Unit,
     onToggleHeadlights: () -> Unit,
@@ -204,6 +214,13 @@ private fun ActionButtonsRowContent(
         highlightColor = null,
         testTagName = "btn_reset",
         onClick = onReset
+    )
+    HudActionPill(
+        icon = Icons.Filled.SportsEsports,
+        label = controlMode.shortRu,
+        highlightColor = if (controlMode == ControlMode.SIMPLE) TelemetryGreen else TelemetryAmber,
+        testTagName = "btn_control_mode",
+        onClick = onToggleControlMode
     )
     HudActionPill(
         icon = Icons.Filled.Videocam,

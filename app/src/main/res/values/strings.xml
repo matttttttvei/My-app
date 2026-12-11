@@ -23,6 +23,10 @@
     <string name="btn_handbrake">P</string>
     <string name="pedal_gas">ГАЗ</string>
     <string name="pedal_brake">ТОРМОЗ</string>
+    <string name="pedal_reverse">НАЗАД</string>
+    <string name="control_mode_title">Режим управления</string>
+    <string name="control_simple">Простой</string>
+    <string name="control_complex">Сложный</string>
     <string name="vehicle_modular">Спорт-Седан V8</string>
     <string name="vehicle_ferrari">Ferrari 458 GT</string>
     <string name="vehicle_sedan">Седан Краш-Тест</string>

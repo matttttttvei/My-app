@@ -77,6 +77,7 @@ class CrashDriveEngine {
       handbrake: false,
     };
 
+    this.controlMode = 'complex'; // 'complex' (P/R/N/D) | 'simple' (Gas / Reverse)
     this.gearMode = 'D';
     this.autoGear = 1;
     this.rpm = 850;
@@ -186,10 +187,11 @@ class CrashDriveEngine {
 
   initPhysics() {
     this.world = new CANNON.World();
-    this.world.gravity.set(0, -9.82, 0);
+    // Stronger grounded gravity so cars feel genuinely heavy & planted, never floaty/spongy
+    this.world.gravity.set(0, -12.5, 0);
     this.world.broadphase = new CANNON.SAPBroadphase(this.world);
-    this.world.defaultContactMaterial.friction = 0.25;
-    this.world.defaultContactMaterial.restitution = 0.12;
+    this.world.defaultContactMaterial.friction = 0.32;
+    this.world.defaultContactMaterial.restitution = 0.08;
 
     this.groundMat = new CANNON.Material('ground');
     this.wheelMat = new CANNON.Material('wheel');
@@ -198,15 +200,15 @@ class CrashDriveEngine {
 
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(this.wheelMat, this.groundMat, {
-        friction: 0.36,
+        friction: 0.52,
         restitution: 0.0,
-        contactEquationStiffness: 1000,
+        contactEquationStiffness: 1e7,
       })
     );
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(this.chassisMat, this.groundMat, {
-        friction: 0.35,
-        restitution: 0.12,
+        friction: 0.42,
+        restitution: 0.06,
       })
     );
   }
@@ -471,9 +473,13 @@ class CrashDriveEngine {
     // Brake fade when discs overheat past 78%
     const brakeFade = this.brakeTemp > 0.78 ? 1.0 - ((this.brakeTemp - 0.78) / 0.22) * 0.45 : 1.0;
 
-    // Steering response degraded in MIN and MID engine/steering tiers + blown tire pull
-    const steerResponsiveness = isMid ? 4.5 : isMin ? 7.0 : 14.0;
-    this.smoothSteer += (steer - this.smoothSteer) * (1 - Math.exp(-steerResponsiveness * dt));
+    // Zero-lag direct steering when healthy; sluggish pull only in MIN/MID damage tiers!
+    if (isMid || isMin) {
+      const steerResponsiveness = isMid ? 5.8 : 9.5;
+      this.smoothSteer += (steer - this.smoothSteer) * (1 - Math.exp(-steerResponsiveness * dt));
+    } else {
+      this.smoothSteer = steer;
+    }
 
     let extraPull = this.car.wheelBentSteer;
     if (isMin) {
@@ -485,14 +491,22 @@ class CrashDriveEngine {
     if (this.car.wheelBurst[0] || this.car.wheelBurst[2]) extraPull += 0.09;
     if (this.car.wheelBurst[1] || this.car.wheelBurst[3]) extraPull -= 0.09;
 
-    const speedFactor = Math.max(0.32, 1.0 - this.speedKmh / 245);
+    const speedFactor = Math.max(0.36, 1.0 - this.speedKmh / 270);
     const cannonSteer = -this.smoothSteer * spec.maxSteer * speedFactor + extraPull;
     vehicle.setSteeringValue(cannonSteer, 0);
     vehicle.setSteeringValue(cannonSteer, 1);
 
+    // Aerodynamic downforce at speed keeps heavy cars planted on asphalt & curves
+    if (this.speedKmh > 28) {
+      const downforce = Math.min(18000, forwardSpeedMs * forwardSpeedMs * 3.2);
+      body.applyLocalForce(new CANNON.Vec3(0, -downforce, 0), new CANNON.Vec3(0, 0, 0));
+    }
+
     let engineForce = 0;
-    let brakeForce = brake * spec.maxBrakeForce * brakeFade;
-    let rearBrakeExtra = handbrake ? spec.maxBrakeForce * 1.45 * brakeFade : 0;
+    let brakeForce = 0;
+    let rearBrakeExtra = handbrake ? spec.maxBrakeForce * 1.5 * brakeFade : 0;
+    let brakeLightsOn = handbrake;
+    let reverseLightsOn = false;
 
     const maxRpm = spec.maxRpm;
     const idleRpm = 850;
@@ -509,47 +523,26 @@ class CrashDriveEngine {
 
     // Occasional engine misfire stutter in MID stage
     let sputterMult = 1.0;
-    if (isMid && gas > 0.2) {
+    if (isMid && (gas > 0.2 || (this.controlMode === 'simple' && brake > 0.2))) {
       this.sputterTimer += dt;
       if (Math.sin(this.sputterTimer * 13.5) > 0.68) {
         sputterMult = 0.25;
       }
     }
 
-    if (isCrit) {
-      this.rpm = Math.max(0, this.rpm - 2600 * dt);
-      brakeForce = Math.max(brakeForce, 22);
-    } else if (this.gearMode === 'P') {
-      brakeForce = spec.maxBrakeForce * 2.2;
-      const targetRpm = idleRpm + gas * (maxRpm * 0.88 - idleRpm);
-      this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 8);
-    } else if (this.gearMode === 'N') {
-      const targetRpm = idleRpm + gas * (maxRpm * 0.92 - idleRpm);
-      this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 8);
-    } else if (this.gearMode === 'R') {
-      const revSpeed = Math.max(0, -forwardSpeedMs);
-      const wheelRpm = revSpeed * 240 * 3.4;
-      const targetRpm = Math.max(idleRpm + gas * 1600, Math.min(maxRpm, idleRpm + wheelRpm));
-      this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 10);
+    const baseTopSpeed =
+      spec.id === 'ferrari' ? 72 : spec.id === 'modular' ? 64 : spec.id === 'sedan' ? 54 : 46;
+    const maxTopSpeed = baseTopSpeed * speedLimitScale;
 
-      const creep = brake < 0.05 && !handbrake && revSpeed < 2.2 ? 0.14 : 0;
-      const effThrottle = Math.max(gas, creep);
-      if (revSpeed < 14.5 * speedLimitScale) {
-        engineForce = -effThrottle * spec.maxEngineForce * 0.72 * powerScale * sputterMult;
-      }
-      if (forwardSpeedMs > 1.0 && gas > 0.1) {
-        brakeForce = Math.max(brakeForce, spec.maxBrakeForce * 0.65);
-      }
-    } else {
-      // 'D' — 6-Speed Automatic Transmission
+    const runForwardAutoDrive = (throttle) => {
       const fwdSpeed = Math.max(0, forwardSpeedMs);
       const ratio = AUTO_GEAR_RATIOS[this.autoGear - 1];
-      const drivenRpm = idleRpm + fwdSpeed * 78 * ratio + gas * 750;
+      const drivenRpm = idleRpm + fwdSpeed * 78 * ratio + throttle * 750;
       const targetRpm = Math.min(maxRpm, Math.max(idleRpm, drivenRpm));
       this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 11);
 
-      const upshiftPoint = maxRpm * (gas > 0.75 ? 0.88 : 0.66);
-      const downshiftPoint = maxRpm * (gas > 0.8 ? 0.48 : 0.31);
+      const upshiftPoint = maxRpm * (throttle > 0.75 ? 0.88 : 0.66);
+      const downshiftPoint = maxRpm * (throttle > 0.8 ? 0.48 : 0.31);
 
       if (this.shiftCooldown <= 0) {
         if (this.rpm > upshiftPoint && this.autoGear < 6 && fwdSpeed > 3) {
@@ -565,33 +558,110 @@ class CrashDriveEngine {
         }
       }
 
-      const creep = brake < 0.05 && !handbrake && fwdSpeed < 2.5 ? 0.13 : 0;
-      const effThrottle = Math.max(gas, creep);
-
-      const gearMultiplier = 0.48 + (ratio / 3.65) * 0.72;
-      const baseTopSpeed =
-        spec.id === 'ferrari' ? 70 : spec.id === 'modular' ? 62 : spec.id === 'sedan' ? 52 : 45;
-      const maxTopSpeed = baseTopSpeed * speedLimitScale;
-
-      // Damaged gearbox briefly slips torque right after shifting
+      const gearMultiplier = 0.52 + (ratio / 3.65) * 0.74;
       const slipCut = hasGearboxSlip && this.shiftCooldown > 0.35 ? 0.25 : 1.0;
 
-      if (fwdSpeed < maxTopSpeed) {
-        engineForce = effThrottle * spec.maxEngineForce * gearMultiplier * powerScale * sputterMult * slipCut;
+      // NO auto-creep! Vehicle drives ONLY when player actively presses throttle!
+      if (throttle > 0.02 && fwdSpeed < maxTopSpeed) {
+        engineForce = throttle * spec.maxEngineForce * gearMultiplier * powerScale * sputterMult * slipCut;
       }
+    };
 
-      if (gas < 0.04 && brake < 0.04 && fwdSpeed > 4.0) {
-        brakeForce += 5.5;
+    const runReverseDrive = (revThrottle) => {
+      const revSpeed = Math.max(0, -forwardSpeedMs);
+      const wheelRpm = revSpeed * 240 * 3.4;
+      const targetRpm = Math.max(idleRpm + revThrottle * 1600, Math.min(maxRpm, idleRpm + wheelRpm));
+      this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 10);
+      reverseLightsOn = true;
+
+      // NO auto-creep! Reverses ONLY when pedal is actively pressed!
+      if (revThrottle > 0.02 && revSpeed < 15.0 * speedLimitScale) {
+        engineForce = -revThrottle * spec.maxEngineForce * 0.74 * powerScale * sputterMult;
       }
-      if (forwardSpeedMs < -1.0 && gas > 0.1) {
-        brakeForce = Math.max(brakeForce, spec.maxBrakeForce * 0.65);
+    };
+
+    if (isCrit) {
+      this.rpm = Math.max(0, this.rpm - 2600 * dt);
+      brakeForce = Math.max(brake * spec.maxBrakeForce * brakeFade, 28);
+      brakeLightsOn = brake > 0.06 || handbrake;
+    } else if (this.controlMode === 'simple') {
+      // SIMPLE MODE: Gas = Drive Forward (brakes if rolling backward); Brake/Back = Brake -> Auto Reverse!
+      if (gas > 0.02) {
+        this.gearMode = 'D';
+        if (forwardSpeedMs < -0.6) {
+          brakeForce = gas * spec.maxBrakeForce * 1.15 * brakeFade;
+          brakeLightsOn = true;
+          this.rpm += (idleRpm - this.rpm) * Math.min(1, dt * 10);
+        } else {
+          runForwardAutoDrive(gas);
+        }
+      } else if (brake > 0.02) {
+        if (forwardSpeedMs > 1.0) {
+          // Moving forward: apply strong service brakes first
+          this.gearMode = 'D';
+          brakeForce = brake * spec.maxBrakeForce * 1.15 * brakeFade;
+          brakeLightsOn = true;
+          this.rpm += (idleRpm - this.rpm) * Math.min(1, dt * 10);
+        } else {
+          // Stopped or rolling backward: seamlessly engage Reverse
+          this.gearMode = 'R';
+          runReverseDrive(brake);
+        }
+      } else {
+        // Coasting / stationary: hold firmly still when nearly stopped
+        this.rpm += (idleRpm - this.rpm) * Math.min(1, dt * 8);
+        if (this.speedKmh < 3.5) {
+          brakeForce = 26;
+        } else {
+          brakeForce = 8.0;
+        }
+        reverseLightsOn = this.gearMode === 'R' && forwardSpeedMs < -0.2;
+      }
+    } else {
+      // COMPLEX MODE (P / R / N / D) — ZERO AUTO-CREEP!
+      brakeForce = brake * spec.maxBrakeForce * brakeFade;
+      brakeLightsOn = brake > 0.06 || handbrake;
+
+      if (this.gearMode === 'P') {
+        brakeForce = spec.maxBrakeForce * 2.6;
+        const targetRpm = idleRpm + gas * (maxRpm * 0.88 - idleRpm);
+        this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 8);
+      } else if (this.gearMode === 'N') {
+        engineForce = 0;
+        const targetRpm = idleRpm + gas * (maxRpm * 0.92 - idleRpm);
+        this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 8);
+        if (this.speedKmh < 3.5 && brake < 0.05) {
+          brakeForce = Math.max(brakeForce, 18);
+        }
+      } else if (this.gearMode === 'R') {
+        reverseLightsOn = true;
+        if (forwardSpeedMs > 0.8 && gas > 0.08) {
+          brakeForce = Math.max(brakeForce, spec.maxBrakeForce * 0.78);
+          this.rpm += (idleRpm - this.rpm) * Math.min(1, dt * 10);
+        } else {
+          runReverseDrive(gas);
+        }
+        if (gas <= 0.02 && brake < 0.05) {
+          brakeForce = Math.max(brakeForce, this.speedKmh < 3.5 ? 26 : 7.5);
+        }
+      } else {
+        // 'D' — 6-Speed Automatic Transmission (strictly moves ONLY when gas > 0.02!)
+        if (forwardSpeedMs < -0.8 && gas > 0.08) {
+          brakeForce = Math.max(brakeForce, spec.maxBrakeForce * 0.78);
+          this.rpm += (idleRpm - this.rpm) * Math.min(1, dt * 10);
+        } else {
+          runForwardAutoDrive(gas);
+        }
+        if (gas <= 0.02 && brake < 0.05) {
+          brakeForce = Math.max(brakeForce, this.speedKmh < 3.5 ? 26 : 7.5);
+        }
       }
     }
 
     // Apply drive force (AWD vs RWD)
     if (spec.awd) {
       for (let i = 0; i < 4; i++) {
-        vehicle.applyEngineForce(engineForce * 0.55, i);
+        vehicle.applyEngineForce(engineForce * 0.56, i);
       }
     } else {
       vehicle.applyEngineForce(0, 0);
@@ -609,13 +679,13 @@ class CrashDriveEngine {
     // Update wheel grip (handbrake drift + blown tire grip loss)
     for (let i = 0; i < 4; i++) {
       let grip = spec.frictionSlip;
-      if (i >= 2 && handbrake) grip *= 0.32;
+      if (i >= 2 && handbrake) grip *= 0.30;
       if (this.car.wheelBurst[i]) grip *= 0.42;
       vehicle.wheelInfos[i].frictionSlip = grip;
     }
 
     // Update 3D tail/reverse lights & engine fan animation
-    this.car.setLights(brake > 0.06 || handbrake, this.gearMode === 'R');
+    this.car.setLights(brakeLightsOn, reverseLightsOn);
     this.car.animateEngineParts(dt, isCrit ? 0 : this.rpm);
 
     // Tire smoke & overheated brake smoke & flat tire sparks
@@ -833,6 +903,17 @@ class CrashDriveEngine {
         this.controls.gas = Math.max(0, Math.min(1, Number(gas) || 0));
         this.controls.brake = Math.max(0, Math.min(1, Number(brake) || 0));
         this.controls.handbrake = !!handbrake;
+      },
+      setControlMode: (mode) => {
+        this.audio.unlock();
+        if (mode === 'simple' || mode === 'complex') {
+          this.controlMode = mode;
+          if (mode === 'simple') {
+            this.gearMode = 'D';
+            this.autoGear = 1;
+          }
+          this.pushTelemetry(true);
+        }
       },
       setGearMode: (mode) => {
         this.audio.unlock();

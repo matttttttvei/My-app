@@ -23,8 +23,8 @@ class GameViewModel : ViewModel() {
                 delay(16L)
                 val ctrl = _uiState.value.controls
                 if (!ctrl.isSteeringActive && abs(ctrl.steer) > 0.004f) {
-                    val returned = ctrl.steer * 0.84f
-                    val nextSteer = if (abs(returned) < 0.01f) 0f else returned
+                    val returned = ctrl.steer * 0.78f
+                    val nextSteer = if (abs(returned) < 0.012f) 0f else returned
                     _uiState.update { state ->
                         state.copy(controls = state.controls.copy(steer = nextSteer))
                     }
@@ -92,6 +92,29 @@ class GameViewModel : ViewModel() {
     fun cycleCamera(): CameraMode {
         val next = _uiState.value.cameraMode.next()
         _uiState.update { it.copy(cameraMode = next) }
+        return next
+    }
+
+    fun setControlMode(mode: ControlMode) {
+        _uiState.update { state ->
+            state.copy(
+                controlMode = mode,
+                telemetry = if (mode == ControlMode.SIMPLE) {
+                    state.telemetry.copy(gearMode = GearMode.D)
+                } else {
+                    state.telemetry
+                }
+            )
+        }
+    }
+
+    fun toggleControlMode(): ControlMode {
+        val next = if (_uiState.value.controlMode == ControlMode.COMPLEX) {
+            ControlMode.SIMPLE
+        } else {
+            ControlMode.COMPLEX
+        }
+        setControlMode(next)
         return next
     }
 

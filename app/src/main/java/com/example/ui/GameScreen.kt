@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.webkit.WebViewAssetLoader
 import com.example.R
 import com.example.game.CameraMode
+import com.example.game.ControlMode
 import com.example.game.EngineStage
 import com.example.game.GameViewModel
 import com.example.ui.components.AutomaticGearShifter
@@ -112,18 +113,22 @@ fun GameScreen(
         webViewRef?.evaluateJavascript(script, null)
     }
 
-    // Stream steering, gas, brake, and handbrake controls to the 3D engine smoothly
-    val ctrl = uiState.controls
-    LaunchedEffect(ctrl.steer, ctrl.gas, ctrl.brake, ctrl.handbrake) {
+    fun dispatchControls(steer: Float, gas: Float, brake: Float, handbrake: Boolean) {
         val cmd = String.format(
             Locale.US,
             "window.CarSim && window.CarSim.setControls(%.4f, %.4f, %.4f, %b);",
-            ctrl.steer,
-            ctrl.gas,
-            ctrl.brake,
-            ctrl.handbrake
+            steer,
+            gas,
+            brake,
+            handbrake
         )
         evalJs(cmd)
+    }
+
+    // Also stream auto-centering return ticks when finger is released
+    val ctrl = uiState.controls
+    LaunchedEffect(ctrl.steer, ctrl.gas, ctrl.brake, ctrl.handbrake) {
+        dispatchControls(ctrl.steer, ctrl.gas, ctrl.brake, ctrl.handbrake)
     }
 
     // Handle Back button cleanly if bottom sheets are open
@@ -275,6 +280,7 @@ fun GameScreen(
         TopTelemetryBar(
             telemetry = uiState.telemetry,
             cameraMode = uiState.cameraMode,
+            controlMode = uiState.controlMode,
             isSlowMo = uiState.isSlowMo,
             isSoundEnabled = uiState.isSoundEnabled,
             isNightMode = uiState.isNightMode,
@@ -285,6 +291,10 @@ fun GameScreen(
             onCycleCamera = {
                 val next = viewModel.cycleCamera()
                 evalJs("window.CarSim && window.CarSim.setCamera('${next.id}');")
+            },
+            onToggleControlMode = {
+                val next = viewModel.toggleControlMode()
+                evalJs("window.CarSim && window.CarSim.setControlMode('${next.id}');")
             },
             onToggleSlowMo = {
                 val enabled = viewModel.toggleSlowMo()
@@ -399,7 +409,11 @@ fun GameScreen(
         ) {
             SteeringWheelControl(
                 steerValue = uiState.controls.steer,
-                onSteerChanged = { steer, active -> viewModel.onSteerChanged(steer, active) },
+                onSteerChanged = { steer, active ->
+                    viewModel.onSteerChanged(steer, active)
+                    val cur = viewModel.uiState.value.controls
+                    dispatchControls(steer, cur.gas, cur.brake, cur.handbrake)
+                },
                 wheelSize = wheelSize
             )
 
@@ -407,23 +421,38 @@ fun GameScreen(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 12.dp else 8.dp)
             ) {
-                AutomaticGearShifter(
-                    currentMode = uiState.telemetry.gearMode,
-                    autoGear = uiState.telemetry.autoGear,
-                    onSelectGear = { mode ->
-                        viewModel.onGearModeSelected(mode)
-                        evalJs("window.CarSim && window.CarSim.setGearMode('${mode.code}');")
-                    }
-                )
+                if (uiState.controlMode == ControlMode.COMPLEX) {
+                    AutomaticGearShifter(
+                        currentMode = uiState.telemetry.gearMode,
+                        autoGear = uiState.telemetry.autoGear,
+                        onSelectGear = { mode ->
+                            viewModel.onGearModeSelected(mode)
+                            evalJs("window.CarSim && window.CarSim.setGearMode('${mode.code}');")
+                        }
+                    )
+                }
 
                 PedalsCluster(
                     gasValue = uiState.controls.gas,
                     brakeValue = uiState.controls.brake,
                     handbrakePressed = uiState.controls.handbrake,
-                    onGasChanged = { viewModel.onGasChanged(it) },
-                    onBrakeChanged = { viewModel.onBrakeChanged(it) },
-                    onHandbrakeChanged = { viewModel.onHandbrakeChanged(it) },
-                    compact = isCompactHeight || !isLandscape
+                    onGasChanged = { gas ->
+                        viewModel.onGasChanged(gas)
+                        val cur = viewModel.uiState.value.controls
+                        dispatchControls(cur.steer, gas, cur.brake, cur.handbrake)
+                    },
+                    onBrakeChanged = { brake ->
+                        viewModel.onBrakeChanged(brake)
+                        val cur = viewModel.uiState.value.controls
+                        dispatchControls(cur.steer, cur.gas, brake, cur.handbrake)
+                    },
+                    onHandbrakeChanged = { hb ->
+                        viewModel.onHandbrakeChanged(hb)
+                        val cur = viewModel.uiState.value.controls
+                        dispatchControls(cur.steer, cur.gas, cur.brake, hb)
+                    },
+                    compact = isCompactHeight || !isLandscape,
+                    isSimpleMode = uiState.controlMode == ControlMode.SIMPLE
                 )
             }
         }
@@ -531,15 +560,20 @@ fun GameScreen(
             }
         }
 
-        // 8. Garage & Suspension Tuning Bottom Sheet
+        // 8. Garage, Control Mode & Suspension Tuning Bottom Sheet
         if (uiState.showGarageSheet) {
             GarageBottomSheet(
                 selectedVehicle = uiState.selectedVehicle,
+                controlMode = uiState.controlMode,
                 suspensionStiffness = uiState.suspensionStiffness,
                 suspensionHeight = uiState.suspensionHeight,
                 onSelectVehicle = { vehicle ->
                     viewModel.onVehicleSelected(vehicle)
                     evalJs("window.CarSim && window.CarSim.setVehicle('${vehicle.id}');")
+                },
+                onSelectControlMode = { mode ->
+                    viewModel.setControlMode(mode)
+                    evalJs("window.CarSim && window.CarSim.setControlMode('${mode.id}');")
                 },
                 onSuspensionChanged = { stiffness, height ->
                     viewModel.updateSuspensionTuning(stiffness, height)

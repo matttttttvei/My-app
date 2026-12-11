@@ -62,11 +62,27 @@ fun PedalsCluster(
     onBrakeChanged: (Float) -> Unit,
     onHandbrakeChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    isSimpleMode: Boolean = false
 ) {
-    val brakeWidth = if (compact) 58.dp else 68.dp
-    val brakeHeight = if (compact) 86.dp else 98.dp
-    val gasWidth = if (compact) 54.dp else 64.dp
+    val brakeWidth = when {
+        isSimpleMode && compact -> 68.dp
+        isSimpleMode -> 78.dp
+        compact -> 58.dp
+        else -> 68.dp
+    }
+    val brakeHeight = when {
+        isSimpleMode && compact -> 96.dp
+        isSimpleMode -> 110.dp
+        compact -> 86.dp
+        else -> 98.dp
+    }
+    val gasWidth = when {
+        isSimpleMode && compact -> 66.dp
+        isSimpleMode -> 76.dp
+        compact -> 54.dp
+        else -> 64.dp
+    }
     val gasHeight = if (compact) 118.dp else 134.dp
 
     Column(
@@ -82,15 +98,15 @@ fun PedalsCluster(
 
         Row(
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (isSimpleMode) 14.dp else 10.dp)
         ) {
-            // Left: Wide Metallic Brake Pedal
+            // Left: Brake Pedal (Complex) OR Brake + Reverse Pedal (Simple)
             ProportionalPedal(
-                label = stringResource(R.string.pedal_brake),
+                label = stringResource(if (isSimpleMode) R.string.pedal_reverse else R.string.pedal_brake),
                 contentDesc = stringResource(R.string.brake_pedal_cd),
                 testTagName = "brake_pedal",
                 value = brakeValue,
-                accentColor = RacingRed,
+                accentColor = if (isSimpleMode) TelemetryAmber else RacingRed,
                 width = brakeWidth,
                 height = brakeHeight,
                 isAccelerator = false,

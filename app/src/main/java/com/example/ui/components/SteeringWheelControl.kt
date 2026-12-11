@@ -55,7 +55,7 @@ fun SteeringWheelControl(
                     val cx = size.width / 2f
                     val cy = size.height / 2f
 
-                    var accumAngle = latestSteer * 210f
+                    var accumAngle = latestSteer * 165f
                     var prevAngle = Math.toDegrees(
                         atan2((down.position.y - cy).toDouble(), (down.position.x - cx).toDouble())
                     ).toFloat()
@@ -75,22 +75,22 @@ fun SteeringWheelControl(
                         val dy = change.position.y - cy
                         val distFromCenter = kotlin.math.hypot(dx, dy)
 
-                        val deltaDeg: Float = if (distFromCenter > size.width * 0.18f) {
+                        val deltaDeg: Float = if (distFromCenter > size.width * 0.16f) {
                             val curAngle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
                             var diff = curAngle - prevAngle
                             if (diff > 180f) diff -= 360f
                             if (diff < -180f) diff += 360f
                             prevAngle = curAngle
-                            diff * 1.35f
+                            diff * 1.68f
                         } else {
-                            // Near center hub: fall back smoothly to horizontal swipe
+                            // Near center hub: instant horizontal swipe steering
                             val stepX = change.position.x - prevX
-                            stepX * 1.85f
+                            stepX * 2.25f
                         }
                         prevX = change.position.x
 
-                        accumAngle = (accumAngle + deltaDeg).coerceIn(-210f, 210f)
-                        latestCallback((accumAngle / 210f).coerceIn(-1f, 1f), true)
+                        accumAngle = (accumAngle + deltaDeg).coerceIn(-165f, 165f)
+                        latestCallback((accumAngle / 165f).coerceIn(-1f, 1f), true)
                         change.consume()
                     }
                     latestCallback(latestSteer, false)
