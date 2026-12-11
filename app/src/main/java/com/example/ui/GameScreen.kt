@@ -309,7 +309,7 @@ fun GameScreen(
             },
             onToggleControlMode = {
                 val next = viewModel.toggleControlMode()
-                evalJs("window.CarSim && window.CarSim.setControlMode('${next.engineMode}');")
+                evalJs("window.CarSim && window.CarSim.setControlMode('${next.engineMode}', ${next.useArrows});")
             },
             onToggleSlowMo = {
                 val enabled = viewModel.toggleSlowMo()
@@ -599,7 +599,7 @@ fun GameScreen(
                 },
                 onSelectControlMode = { mode ->
                     viewModel.setControlMode(mode)
-                    evalJs("window.CarSim && window.CarSim.setControlMode('${mode.engineMode}');")
+                    evalJs("window.CarSim && window.CarSim.setControlMode('${mode.engineMode}', ${mode.useArrows});")
                 },
                 onSuspensionChanged = { stiffness, height ->
                     viewModel.updateSuspensionTuning(stiffness, height)

@@ -4,13 +4,16 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { DRACOLoader } from './vendor/DRACOLoader.js';
 
 const FERRARI_GLB_URL = './models/ferrari.glb';
+const DRIFT_CHASSIS_URL = './models/drift_chassis.glb';
+const DRIFT_WHEEL_URL = './models/drift_wheel.glb';
+const TRUCK_GLB_URL = './models/milk_truck.glb';
 const DRACO_DECODER_PATH = './vendor/draco/';
 
 export const VEHICLE_SPECS = {
   modular: {
     id: 'modular',
     name: 'Спорт-Седан V8 (Детальный)',
-    mass: 2150,
+    mass: 3200,
     chassisHalfExtents: [0.96, 0.4, 2.28],
     chassisMeshOffsetY: -0.32,
     wheelRadius: 0.37,
@@ -21,16 +24,16 @@ export const VEHICLE_SPECS = {
       [-0.87, -0.04, 1.38],  // RL
       [0.87, -0.04, 1.38],   // RR
     ],
-    suspensionStiffness: 52,
+    suspensionStiffness: 74,
     suspensionRestLength: 0.40,
-    dampingRelaxation: 4.8,
-    dampingCompression: 6.2,
+    dampingRelaxation: 7.8,
+    dampingCompression: 9.2,
     maxSuspensionTravel: 0.34,
-    frictionSlip: 3.85,
-    rollInfluence: 0.10,
-    maxEngineForce: 9400,
-    maxBrakeForce: 175,
-    maxSteer: 0.72,
+    frictionSlip: 6.4,
+    rollInfluence: 0.06,
+    maxEngineForce: 15200,
+    maxBrakeForce: 152,
+    maxSteer: 0.56,
     maxRpm: 7600,
     audioPitch: 1.05,
     awd: false,
@@ -39,38 +42,98 @@ export const VEHICLE_SPECS = {
   },
   ferrari: {
     id: 'ferrari',
-    name: 'Ferrari 458 GT',
-    mass: 1950,
+    name: 'Ferrari 458 GT (3D)',
+    mass: 2950,
     chassisHalfExtents: [0.96, 0.36, 2.22],
     chassisMeshOffsetY: -0.34,
     wheelRadius: 0.36,
     wheelWidth: 0.29,
     wheelPositions: [
-      [-0.85, -0.02, -1.36],
-      [0.85, -0.02, -1.36],
-      [-0.87, -0.02, 1.32],
-      [0.87, -0.02, 1.32],
+      [-0.84, -0.02, -1.16],
+      [0.84, -0.02, -1.16],
+      [-0.84, -0.02, 1.48],
+      [0.84, -0.02, 1.48],
     ],
-    suspensionStiffness: 58,
+    suspensionStiffness: 82,
     suspensionRestLength: 0.35,
-    dampingRelaxation: 5.2,
-    dampingCompression: 6.6,
+    dampingRelaxation: 8.2,
+    dampingCompression: 9.8,
     maxSuspensionTravel: 0.30,
-    frictionSlip: 4.2,
-    rollInfluence: 0.08,
-    maxEngineForce: 10500,
-    maxBrakeForce: 190,
-    maxSteer: 0.72,
+    frictionSlip: 7.2,
+    rollInfluence: 0.05,
+    maxEngineForce: 17500,
+    maxBrakeForce: 168,
+    maxSteer: 0.56,
     maxRpm: 8800,
     audioPitch: 1.28,
     awd: false,
     bodyColor: 0xc81018,
     accentColor: 0x14171d,
   },
+  drift: {
+    id: 'drift',
+    name: 'Дрифт-Купе GT (3D)',
+    mass: 3050,
+    chassisHalfExtents: [0.96, 0.38, 2.26],
+    chassisMeshOffsetY: -0.30,
+    wheelRadius: 0.36,
+    wheelWidth: 0.28,
+    wheelPositions: [
+      [-0.86, -0.04, -1.36],
+      [0.86, -0.04, -1.36],
+      [-0.86, -0.04, 1.34],
+      [0.86, -0.04, 1.34],
+    ],
+    suspensionStiffness: 78,
+    suspensionRestLength: 0.36,
+    dampingRelaxation: 8.0,
+    dampingCompression: 9.5,
+    maxSuspensionTravel: 0.30,
+    frictionSlip: 6.6,
+    rollInfluence: 0.05,
+    maxEngineForce: 16200,
+    maxBrakeForce: 158,
+    maxSteer: 0.58,
+    maxRpm: 8200,
+    audioPitch: 1.18,
+    awd: false,
+    bodyColor: 0x0284c7,
+    accentColor: 0x0f172a,
+  },
+  truck: {
+    id: 'truck',
+    name: 'Грузовик-Фургон 4.6Т (3D)',
+    mass: 4600,
+    chassisHalfExtents: [1.12, 0.86, 2.08],
+    chassisMeshOffsetY: -0.25,
+    wheelRadius: 0.43,
+    wheelWidth: 0.32,
+    wheelPositions: [
+      [-0.91, -0.22, -1.23],
+      [0.91, -0.22, -1.23],
+      [-0.91, -0.22, 1.17],
+      [0.91, -0.22, 1.17],
+    ],
+    suspensionStiffness: 68,
+    suspensionRestLength: 0.50,
+    dampingRelaxation: 8.6,
+    dampingCompression: 10.5,
+    maxSuspensionTravel: 0.40,
+    frictionSlip: 6.2,
+    rollInfluence: 0.09,
+    maxEngineForce: 20500,
+    maxBrakeForce: 176,
+    maxSteer: 0.52,
+    maxRpm: 5200,
+    audioPitch: 0.68,
+    awd: true,
+    bodyColor: 0xe2e8f0,
+    accentColor: 0x1e3a8a,
+  },
   sedan: {
     id: 'sedan',
     name: 'Седан Краш-Тест',
-    mass: 2280,
+    mass: 3350,
     chassisHalfExtents: [0.94, 0.42, 2.28],
     chassisMeshOffsetY: -0.30,
     wheelRadius: 0.37,
@@ -81,16 +144,16 @@ export const VEHICLE_SPECS = {
       [-0.85, -0.05, 1.38],
       [0.85, -0.05, 1.38],
     ],
-    suspensionStiffness: 46,
+    suspensionStiffness: 68,
     suspensionRestLength: 0.42,
-    dampingRelaxation: 4.4,
-    dampingCompression: 5.6,
+    dampingRelaxation: 7.4,
+    dampingCompression: 8.8,
     maxSuspensionTravel: 0.38,
-    frictionSlip: 3.55,
-    rollInfluence: 0.13,
-    maxEngineForce: 8800,
-    maxBrakeForce: 168,
-    maxSteer: 0.74,
+    frictionSlip: 6.1,
+    rollInfluence: 0.07,
+    maxEngineForce: 14600,
+    maxBrakeForce: 148,
+    maxSteer: 0.56,
     maxRpm: 6800,
     audioPitch: 0.96,
     awd: false,
@@ -100,7 +163,7 @@ export const VEHICLE_SPECS = {
   offroad: {
     id: 'offroad',
     name: 'Внедорожник 4×4',
-    mass: 2950,
+    mass: 4100,
     chassisHalfExtents: [1.04, 0.5, 2.36],
     chassisMeshOffsetY: -0.22,
     wheelRadius: 0.48,
@@ -111,16 +174,16 @@ export const VEHICLE_SPECS = {
       [-0.96, -0.14, 1.48],
       [0.96, -0.14, 1.48],
     ],
-    suspensionStiffness: 42,
+    suspensionStiffness: 62,
     suspensionRestLength: 0.60,
-    dampingRelaxation: 4.2,
-    dampingCompression: 5.2,
+    dampingRelaxation: 7.8,
+    dampingCompression: 9.4,
     maxSuspensionTravel: 0.52,
-    frictionSlip: 3.75,
-    rollInfluence: 0.16,
-    maxEngineForce: 11800,
-    maxBrakeForce: 215,
-    maxSteer: 0.66,
+    frictionSlip: 6.5,
+    rollInfluence: 0.09,
+    maxEngineForce: 18800,
+    maxBrakeForce: 166,
+    maxSteer: 0.52,
     maxRpm: 5800,
     audioPitch: 0.76,
     awd: true,
@@ -420,37 +483,38 @@ function createProceduralWheel(radius, width, isOffroad, brakeDiscMats) {
     }
   }
 
-  // Outer alloy rim barrel
-  const rimGeo = new THREE.CylinderGeometry(radius * 0.64, radius * 0.64, width + 0.014, 18);
+  // Hollow open-ended alloy rim barrel so the glowing brake rotor is clearly visible between spokes!
+  const rimGeo = new THREE.CylinderGeometry(radius * 0.66, radius * 0.66, width + 0.016, 18, 1, true);
   rimGeo.rotateZ(Math.PI / 2);
   const rimMat = new THREE.MeshStandardMaterial({
     color: isOffroad ? 0x374151 : 0xd4dae3,
     roughness: 0.24,
     metalness: 0.86,
+    side: THREE.DoubleSide,
   });
   group.add(new THREE.Mesh(rimGeo, rimMat));
 
-  // Ventilated brake rotor disc inside wheel (glows red-hot under heavy braking!)
+  // Large ventilated brake rotor disc clearly visible behind spokes (glows cherry-red / molten orange!)
   const rotorMat = new THREE.MeshStandardMaterial({
-    color: 0x8b95a5,
+    color: 0x94a3b8,
     emissive: 0xff2200,
     emissiveIntensity: 0.0,
-    roughness: 0.32,
-    metalness: 0.88,
+    roughness: 0.3,
+    metalness: 0.86,
   });
   brakeDiscMats.push(rotorMat);
-  const rotorGeo = new THREE.CylinderGeometry(radius * 0.54, radius * 0.54, width * 0.35, 18);
+  const rotorGeo = new THREE.CylinderGeometry(radius * 0.58, radius * 0.58, width * 0.82, 18);
   rotorGeo.rotateZ(Math.PI / 2);
   const rotor = new THREE.Mesh(rotorGeo, rotorMat);
   group.add(rotor);
 
-  // 5 Motorsport rim spokes
+  // 5 Motorsport rim spokes sitting slightly proud of the glowing brake rotor
   const spokeMat = new THREE.MeshStandardMaterial({
-    color: isOffroad ? 0x1f2937 : 0xa5aebc,
-    roughness: 0.28,
-    metalness: 0.84,
+    color: isOffroad ? 0x1f2937 : 0xb8c0cc,
+    roughness: 0.26,
+    metalness: 0.86,
   });
-  const spokeGeo = new THREE.BoxGeometry(width + 0.024, radius * 1.18, 0.048);
+  const spokeGeo = new THREE.BoxGeometry(width + 0.022, radius * 1.24, 0.042);
   for (let i = 0; i < 5; i++) {
     const s = new THREE.Mesh(spokeGeo, spokeMat);
     s.rotation.x = (i / 5) * Math.PI;
@@ -501,6 +565,9 @@ export class DeformableVehicle {
     this.crackedGlassMat = null;
 
     this.cachedFerrariScene = null;
+    this.cachedDriftChassis = null;
+    this.cachedDriftWheel = null;
+    this.cachedTruckScene = null;
     this.gltfLoader = new GLTFLoader();
     const dracoLoader = new DRACOLoader();
     dracoLoader.setDecoderPath(DRACO_DECODER_PATH);
@@ -583,6 +650,7 @@ export class DeformableVehicle {
     this.hoodMesh = null;
     this.doorMeshes = { left: null, right: null };
     this.engineFanMesh = null;
+    this.interiorWheelMesh = null;
     this.windshieldMesh = null;
   }
 
@@ -592,19 +660,24 @@ export class DeformableVehicle {
     this.onCollideCallback = onCollideCallback;
     this.resetDamageState();
 
-    // 1. Cannon-es Chassis RigidBody (heavy, solid weight with crisp yaw response)
+    // 1. Cannon-es Chassis RigidBody (heavy, solid, planted weight with calm damped chassis motion)
     const [hx, hy, hz] = this.spec.chassisHalfExtents;
     this.chassisBody = new CANNON.Body({
       mass: this.spec.mass,
       material: this.chassisMaterial,
-      angularDamping: 0.24,
-      linearDamping: 0.03,
+      angularDamping: 0.42,
+      linearDamping: 0.02,
     });
-    this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)), new CANNON.Vec3(0, -0.06, 0));
-    this.chassisBody.addShape(
-      new CANNON.Box(new CANNON.Vec3(hx * 0.78, hy * 0.85, hz * 0.44)),
-      new CANNON.Vec3(0, hy * 1.4, 0.12)
-    );
+    if (this.spec.id === 'truck') {
+      // Full-height cargo box collider so the upper truck body collides solidly with walls & hangars
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)), new CANNON.Vec3(0, 0.24, 0));
+    } else {
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)), new CANNON.Vec3(0, -0.08, 0));
+      this.chassisBody.addShape(
+        new CANNON.Box(new CANNON.Vec3(hx * 0.78, hy * 0.85, hz * 0.44)),
+        new CANNON.Vec3(0, hy * 1.35, 0.12)
+      );
+    }
     this.chassisBody.position.set(spawnPos.x, spawnPos.y + 0.52, spawnPos.z);
     this.chassisBody.quaternion.setFromEuler(0, spawnYaw, 0);
     this.chassisBody.interpolatedPosition.copy(this.chassisBody.position);
@@ -626,7 +699,7 @@ export class DeformableVehicle {
       frictionSlip: this.spec.frictionSlip,
       dampingRelaxation: this.spec.dampingRelaxation,
       dampingCompression: this.spec.dampingCompression,
-      maxSuspensionForce: 260000,
+      maxSuspensionForce: 520000,
       rollInfluence: this.spec.rollInfluence,
       axleLocal: new CANNON.Vec3(-1, 0, 0),
       chassisConnectionPointLocal: new CANNON.Vec3(),
@@ -660,6 +733,12 @@ export class DeformableVehicle {
     if (vehicleId === 'ferrari') {
       this.buildProceduralCar('ferrari');
       this.loadAndAttachFerrariGLB();
+    } else if (vehicleId === 'drift') {
+      this.buildProceduralCar('drift');
+      this.loadAndAttachDriftGLB();
+    } else if (vehicleId === 'truck') {
+      this.buildProceduralCar('offroad');
+      this.loadAndAttachTruckGLB();
     } else if (vehicleId === 'modular') {
       this.buildModularV8Car();
       if (this.onStatusChange) this.onStatusChange('ready');
@@ -794,33 +873,56 @@ export class DeformableVehicle {
 
   setBrakeHeat(temp01) {
     const t = Math.max(0, Math.min(1, temp01));
-    const glow = Math.max(0, (t - 0.25) / 0.75);
+    const glow = Math.max(0, (t - 0.14) / 0.86);
     for (const mat of this.brakeDiscMats) {
-      mat.emissiveIntensity = glow * glow * 3.4;
+      mat.emissiveIntensity = glow * glow * 4.8;
       if (t > 0.72) {
-        mat.emissive.setHex(0xff6b00); // Blazing orange-hot
+        mat.emissive.setHex(0xff7700); // Blazing orange-hot
+      } else if (t > 0.35) {
+        mat.emissive.setHex(0xff2200); // Bright cherry-red hot
       } else {
-        mat.emissive.setHex(0xdc1400); // Cherry red-hot
+        mat.emissive.setHex(0xaa0800); // Warm dark red
       }
     }
   }
 
-  animateEngineParts(dt, rpm) {
+  animateEngineParts(dt, rpm, steer = 0) {
     if (this.engineFanMesh && rpm > 50) {
       this.engineFanMesh.rotation.z += dt * (rpm / 120);
     }
+    if (this.interiorWheelMesh) {
+      this.interiorWheelMesh.rotation.z = -steer * 2.4;
+    }
   }
 
-  registerDeformable(mesh, zone, maxDeform = 0.44) {
+  registerDeformable(mesh, zone, maxDeform = 0.44, enableVertexColors = false) {
     if (!mesh.geometry || !mesh.geometry.attributes.position) return;
     mesh.geometry = mesh.geometry.clone();
-    const origPos = new Float32Array(mesh.geometry.attributes.position.array);
-    // Clone material per panel if standard/physical so damaged panels can show scuff/darkening independently
+    const posAttr = mesh.geometry.attributes.position;
+    const origPos = new Float32Array(posAttr.array);
+
+    // Optional per-vertex color buffer so crushed GLB vertices locally scrape to bare dark steel!
+    let hasVertexColors = false;
+    if (enableVertexColors) {
+      const colors = new Float32Array(posAttr.count * 3);
+      colors.fill(1.0);
+      mesh.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      hasVertexColors = true;
+    }
+
     let origColorHex = null;
-    if (mesh.material && mesh.material.color && !Array.isArray(mesh.material)) {
+    if (!enableVertexColors && mesh.material && mesh.material.color && !Array.isArray(mesh.material)) {
       origColorHex = mesh.material.color.getHex();
     }
-    this.deformableMeshes.push({ mesh, origPos, zone, maxDeform, origColorHex, dents: 0 });
+    this.deformableMeshes.push({
+      mesh,
+      origPos,
+      zone,
+      maxDeform,
+      origColorHex,
+      hasVertexColors,
+      dents: 0,
+    });
   }
 
   // Helper: adds realistic dark inner wheel-well liners + flared wheel arch trims
@@ -1631,18 +1733,37 @@ export class DeformableVehicle {
       metalness: 0.68,
       roughness: 0.18,
       envMapIntensity: 1.15,
+      vertexColors: true,
     });
     const detailsMat = new THREE.MeshStandardMaterial({
       color: 0xb0b8c4,
       metalness: 0.82,
       roughness: 0.28,
       envMapIntensity: 0.75,
+      vertexColors: true,
     });
     const darkTrimMat = new THREE.MeshStandardMaterial({
       color: 0x1a1e26,
       metalness: 0.3,
       roughness: 0.58,
       envMapIntensity: 0.5,
+      vertexColors: true,
+    });
+    const nativeTailMat = new THREE.MeshStandardMaterial({
+      color: 0x991111,
+      emissive: 0xff1111,
+      emissiveIntensity: 0.45,
+      metalness: 0.35,
+      roughness: 0.16,
+    });
+    const nativeHeadlightMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xfff6dc,
+      emissiveIntensity: 1.6,
+      metalness: 0.35,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.92,
     });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x0a101c,
@@ -1682,16 +1803,16 @@ export class DeformableVehicle {
             }
           }
         });
-        // Add glowing brake rotor disc inside the real Ferrari wheel too!
+        // Clearly visible glowing brake rotor disc behind the Ferrari rim spokes!
         const rotorMat = new THREE.MeshStandardMaterial({
-          color: 0x8b95a5,
+          color: 0x94a3b8,
           emissive: 0xff2200,
           emissiveIntensity: 0.0,
-          roughness: 0.32,
+          roughness: 0.3,
           metalness: 0.88,
         });
         this.brakeDiscMats.push(rotorMat);
-        const rotorGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.06, 16);
+        const rotorGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.08, 16);
         rotorGeo.rotateZ(Math.PI / 2);
         wrapper.add(new THREE.Mesh(rotorGeo, rotorMat));
 
@@ -1706,7 +1827,11 @@ export class DeformableVehicle {
     }
     this.wheelGroups = extractedWheels;
 
-    ferrariRoot.position.set(0, -0.44, 0);
+    // Hook Ferrari's OWN native GLB taillights & xenon projectors (zero bolted-on fake lamp boxes!)
+    this.brakeLights.push(nativeTailMat);
+    this.headlightLensMats.push(nativeHeadlightMat, nativeHeadlightMat);
+
+    ferrariRoot.position.set(0, -0.42, 0);
     ferrariRoot.traverse((child) => {
       if (!child.isMesh) return;
 
@@ -1721,53 +1846,354 @@ export class DeformableVehicle {
       child.castShadow = true;
       child.receiveShadow = true;
 
+      // Skip 108,000+ invisible interior vertices from crash deformation to keep Ferrari at silky 60 FPS!
+      const isInteriorPart =
+        meshName.includes('interior') ||
+        meshName.includes('leather') ||
+        meshName.includes('steering') ||
+        meshName.includes('carpet') ||
+        matName.includes('leather') ||
+        matName.includes('interior') ||
+        matName.includes('carpet');
+
+      let useVertexScrape = false;
       if (matName.includes('body') || meshName.includes('body')) {
         child.material = bodyPaintMat;
+        useVertexScrape = true;
       } else if (matName.includes('taillight')) {
-        child.material = new THREE.MeshStandardMaterial({
-          color: 0x991111,
-          emissive: 0x550000,
-          metalness: 0.4,
-          roughness: 0.18,
-        });
+        child.material = nativeTailMat;
       } else if (matName.includes('projector')) {
-        child.material = new THREE.MeshStandardMaterial({
-          color: 0xdbeafe,
-          metalness: 0.6,
-          roughness: 0.1,
-          transparent: true,
-          opacity: 0.35,
-        });
+        child.material = nativeHeadlightMat;
       } else if (matName.includes('glass') || meshName.includes('glass')) {
         child.material = glassMat;
         if (!this.windshieldMesh) this.windshieldMesh = child;
       } else if (matName.includes('carbon') || matName.includes('trim') || matName.includes('carpet') || matName.includes('interior_dark')) {
         child.material = darkTrimMat;
+        useVertexScrape = !isInteriorPart;
       } else if (matName.includes('rim') || matName.includes('chrome') || matName.includes('metal')) {
         child.material = detailsMat;
+        useVertexScrape = !isInteriorPart;
       } else if (child.material && child.material.envMapIntensity !== undefined) {
         child.material.envMapIntensity = 0.6;
       }
 
-      this.registerDeformable(child, 'body', 0.42);
+      if (!isInteriorPart) {
+        this.registerDeformable(child, 'body', 1.18, useVertexScrape);
+      }
     });
 
-    // Attach emissive headlight lamps & tail lights on Ferrari
-    for (const sx of [-0.66, 0.66]) {
-      const hlMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        emissive: 0xfff3c4,
-        emissiveIntensity: 1.5,
-      });
-      this.headlightLensMats.push(hlMat);
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.08), hlMat);
-      lamp.position.set(sx, 0.64, -2.04);
-      ferrariRoot.add(lamp);
-    }
-
-    this.addTailLights(ferrariRoot, 0.72, 2.18, 0.64);
     this.visualRoot = ferrariRoot;
     this.chassisGroup.add(ferrariRoot);
+    this.setHeadlightsEnabled(this.headlightsEnabled, this.isNightMode);
+  }
+
+  loadAndAttachDriftGLB() {
+    if (this.cachedDriftChassis && this.cachedDriftWheel) {
+      this.applyDriftScene(this.cachedDriftChassis.clone(true), this.cachedDriftWheel.clone(true));
+      if (this.onStatusChange) this.onStatusChange('ready');
+      return;
+    }
+
+    if (this.onStatusChange) this.onStatusChange('loading_model');
+    let chassisGltf = this.cachedDriftChassis;
+    let wheelGltf = this.cachedDriftWheel;
+    let failed = false;
+
+    const tryFinish = () => {
+      if (failed) {
+        if (this.onStatusChange) this.onStatusChange('ready');
+        return;
+      }
+      if (chassisGltf && wheelGltf) {
+        if (this.spec.id === 'drift') {
+          this.applyDriftScene(chassisGltf.clone(true), wheelGltf.clone(true));
+        }
+        if (this.onStatusChange) this.onStatusChange('ready');
+      }
+    };
+
+    if (!chassisGltf) {
+      this.gltfLoader.load(
+        DRIFT_CHASSIS_URL,
+        (gltf) => {
+          this.cachedDriftChassis = gltf.scene;
+          chassisGltf = gltf.scene;
+          tryFinish();
+        },
+        undefined,
+        () => {
+          failed = true;
+          tryFinish();
+        }
+      );
+    }
+    if (!wheelGltf) {
+      this.gltfLoader.load(
+        DRIFT_WHEEL_URL,
+        (gltf) => {
+          this.cachedDriftWheel = gltf.scene;
+          wheelGltf = gltf.scene;
+          tryFinish();
+        },
+        undefined,
+        () => {
+          failed = true;
+          tryFinish();
+        }
+      );
+    }
+  }
+
+  applyDriftScene(driftRoot, wheelProto) {
+    if (!this.chassisGroup) return;
+    if (this.visualRoot) {
+      this.chassisGroup.remove(this.visualRoot);
+    }
+    this.deformableMeshes = [];
+    this.detachableParts = [];
+    this.brakeLights = [];
+    this.reverseLights = [];
+    this.brakeDiscMats = [];
+    this.headlightLensMats = [];
+    for (const wg of this.wheelGroups) {
+      this.scene.remove(wg);
+    }
+    this.wheelGroups = [];
+
+    const bodyPaintMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      metalness: 0.72,
+      roughness: 0.18,
+      envMapIntensity: 1.15,
+      vertexColors: true,
+    });
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      metalness: 0.45,
+      roughness: 0.36,
+      envMapIntensity: 0.8,
+      vertexColors: true,
+    });
+    const chromeMat = new THREE.MeshStandardMaterial({
+      color: 0xd1d5db,
+      metalness: 0.9,
+      roughness: 0.16,
+      vertexColors: true,
+    });
+    const brakeMat = new THREE.MeshStandardMaterial({
+      color: 0x991111,
+      emissive: 0xff1111,
+      emissiveIntensity: 0.45,
+      roughness: 0.18,
+    });
+    const headMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: 0xfff3c4,
+      emissiveIntensity: 1.5,
+      roughness: 0.12,
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1220,
+      metalness: 0.88,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.72,
+    });
+    this.intactGlassMat = glassMat;
+    this.crackedGlassMat = new THREE.MeshStandardMaterial({
+      map: this.crackedTexture,
+      transparent: true,
+      opacity: 0.88,
+      roughness: 0.45,
+    });
+
+    this.brakeLights.push(brakeMat);
+    this.headlightLensMats.push(headMat, headMat);
+
+    // Orient +Z model to -Z forward with sleek low stance over wheel track
+    driftRoot.rotation.y = Math.PI;
+    driftRoot.position.set(0, -0.06, 0.2);
+
+    const interiorWheel = driftRoot.getObjectByName('Wheel');
+    if (interiorWheel) {
+      this.interiorWheelMesh = interiorWheel;
+    }
+
+    driftRoot.traverse((child) => {
+      if (!child.isMesh) return;
+      const matName = (child.material?.name || '').toLowerCase();
+      const meshName = (child.name || '').toLowerCase();
+      child.castShadow = true;
+      child.receiveShadow = true;
+
+      const isCockpitPart =
+        meshName.includes('meter') ||
+        meshName.includes('pointer') ||
+        meshName.includes('wheel');
+
+      let useVertexScrape = false;
+      if (matName.includes('bodypaint_accent')) {
+        child.material = accentMat;
+        useVertexScrape = !isCockpitPart;
+      } else if (matName.includes('bodypaint')) {
+        child.material = bodyPaintMat;
+        useVertexScrape = !isCockpitPart;
+      } else if (matName.includes('brakelight')) {
+        child.material = brakeMat;
+      } else if (matName.includes('headlight')) {
+        child.material = headMat;
+      } else if (matName.includes('glass') || meshName.includes('glass')) {
+        child.material = glassMat;
+        if (!this.windshieldMesh) this.windshieldMesh = child;
+      } else if (matName.includes('chrome')) {
+        child.material = chromeMat;
+        useVertexScrape = !isCockpitPart;
+      } else if (matName.includes('black') || matName.includes('undercarriage')) {
+        child.material = accentMat;
+        useVertexScrape = !isCockpitPart;
+      }
+
+      if (!isCockpitPart) {
+        this.registerDeformable(child, 'body', 1.05, useVertexScrape);
+      }
+    });
+
+    // Attach 4 real Draco 3D wheels with internal glowing brake rotors
+    for (let i = 0; i < 4; i++) {
+      const wrapper = new THREE.Group();
+      const wClone = wheelProto.clone(true);
+      wClone.scale.setScalar(1.09);
+      // Mirror right-side wheels so alloy face always points outward
+      if (i % 2 === 1) {
+        wClone.rotation.y = Math.PI;
+      }
+      wClone.traverse((c) => {
+        if (c.isMesh) {
+          c.castShadow = true;
+          c.receiveShadow = true;
+        }
+      });
+      const rotorMat = new THREE.MeshStandardMaterial({
+        color: 0x94a3b8,
+        emissive: 0xff2200,
+        emissiveIntensity: 0.0,
+        roughness: 0.3,
+        metalness: 0.88,
+      });
+      this.brakeDiscMats.push(rotorMat);
+      const rotorGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16);
+      rotorGeo.rotateZ(Math.PI / 2);
+      wrapper.add(new THREE.Mesh(rotorGeo, rotorMat));
+      wrapper.add(wClone);
+      this.scene.add(wrapper);
+      this.wheelGroups.push(wrapper);
+    }
+
+    this.visualRoot = driftRoot;
+    this.chassisGroup.add(driftRoot);
+    this.setHeadlightsEnabled(this.headlightsEnabled, this.isNightMode);
+  }
+
+  loadAndAttachTruckGLB() {
+    if (this.cachedTruckScene) {
+      this.applyTruckScene(this.cachedTruckScene.clone(true));
+      if (this.onStatusChange) this.onStatusChange('ready');
+      return;
+    }
+
+    if (this.onStatusChange) this.onStatusChange('loading_model');
+
+    this.gltfLoader.load(
+      TRUCK_GLB_URL,
+      (gltf) => {
+        this.cachedTruckScene = gltf.scene;
+        if (this.spec.id === 'truck') {
+          this.applyTruckScene(gltf.scene.clone(true));
+        }
+        if (this.onStatusChange) this.onStatusChange('ready');
+      },
+      undefined,
+      () => {
+        if (this.onStatusChange) this.onStatusChange('ready');
+      }
+    );
+  }
+
+  applyTruckScene(truckRoot) {
+    if (!this.chassisGroup) return;
+    if (this.visualRoot) {
+      this.chassisGroup.remove(this.visualRoot);
+    }
+    this.deformableMeshes = [];
+    this.detachableParts = [];
+    this.brakeLights = [];
+    this.reverseLights = [];
+    this.brakeDiscMats = [];
+    this.headlightLensMats = [];
+    for (const wg of this.wheelGroups) {
+      this.scene.remove(wg);
+    }
+    this.wheelGroups = [];
+
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1220,
+      metalness: 0.82,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.72,
+    });
+    this.intactGlassMat = glassMat;
+    this.crackedGlassMat = new THREE.MeshStandardMaterial({
+      map: this.crackedTexture,
+      transparent: true,
+      opacity: 0.88,
+      roughness: 0.45,
+    });
+
+    // Orient Cesium Milk Truck to face -Z and sit wheel arches directly over the 4 independent wheel hubs
+    truckRoot.rotation.y = Math.PI;
+    truckRoot.scale.setScalar(0.86);
+    truckRoot.position.set(0, -0.92, 0.0);
+
+    truckRoot.traverse((child) => {
+      const nodeName = (child.name || '').toLowerCase();
+      // Hide combined axle wheel nodes so 4 independent physics wheels drive cleanly
+      if (nodeName.includes('wheel')) {
+        child.visible = false;
+        return;
+      }
+      if (!child.isMesh) return;
+      const matName = (child.material?.name || '').toLowerCase();
+      child.castShadow = true;
+      child.receiveShadow = true;
+
+      let useVertexScrape = false;
+      if (matName.includes('glass')) {
+        child.material = glassMat;
+        if (!this.windshieldMesh) this.windshieldMesh = child;
+      } else if (child.material) {
+        child.material = child.material.clone();
+        child.material.vertexColors = true;
+        if (child.material.roughness !== undefined) {
+          child.material.roughness = Math.min(0.55, child.material.roughness);
+        }
+        useVertexScrape = true;
+      }
+      this.registerDeformable(child, 'body', 1.1, useVertexScrape);
+    });
+
+    // Subtle integrated rear brake/reverse bars on cargo box rear face
+    this.addTailLights(truckRoot, 0.82, -2.42, 0.92);
+
+    // 4 independent heavy off-road/cargo wheels with glowing brake discs
+    for (let i = 0; i < 4; i++) {
+      const wg = createProceduralWheel(this.spec.wheelRadius, this.spec.wheelWidth, true, this.brakeDiscMats);
+      this.scene.add(wg);
+      this.wheelGroups.push(wg);
+    }
+
+    this.visualRoot = truckRoot;
+    this.chassisGroup.add(truckRoot);
     this.setHeadlightsEnabled(this.headlightsEnabled, this.isNightMode);
   }
 
@@ -1904,10 +2330,10 @@ export class DeformableVehicle {
         this.damage.roof * 0.12
     );
 
-    // Pop open / bend hood upward slightly when front takes moderate damage (revealing V8!)
-    if (this.hoodMesh && this.hoodMesh.parent === this.visualRoot && this.damage.front > 0.24) {
-      const pop = Math.min(0.42, (this.damage.front - 0.2) * 0.72);
-      this.hoodMesh.rotation.x = 0.08 - pop;
+    // Only subtly buckle hood on genuinely heavy frontal collision (never pops up on mild wall touch!)
+    if (this.hoodMesh && this.hoodMesh.parent === this.visualRoot && this.damage.front > 0.52) {
+      const buckle = Math.min(0.11, (this.damage.front - 0.52) * 0.24);
+      this.hoodMesh.rotation.x = 0.04 - buckle;
     }
 
     // Swing doors slightly ajar on side hits
@@ -1929,12 +2355,12 @@ export class DeformableVehicle {
           Math.min(0.44, this.wheelCamberDamage[i] + sign * strength * 0.24)
         );
         if (i < 2) {
-          this.wheelBentSteer = Math.max(-0.18, Math.min(0.18, this.wheelBentSteer + sign * strength * 0.07));
+          this.wheelBentSteer = Math.max(-0.16, Math.min(0.16, this.wheelBentSteer + sign * strength * 0.06));
         }
         if (this.vehicle && this.vehicle.wheelInfos[i]) {
           this.vehicle.wheelInfos[i].suspensionStiffness = Math.max(
-            9,
-            this.vehicle.wheelInfos[i].suspensionStiffness * (1 - strength * 0.2)
+            14,
+            this.vehicle.wheelInfos[i].suspensionStiffness * (1 - strength * 0.18)
           );
         }
         // Burst tire on severe wheel-corner impact
@@ -1953,75 +2379,144 @@ export class DeformableVehicle {
     }
 
     // Crack windshield when front/roof hit hard
-    if (this.windshieldMesh && (this.damage.front > 0.34 || this.damage.roof > 0.26)) {
+    if (this.windshieldMesh && (this.damage.front > 0.30 || this.damage.roof > 0.24)) {
       this.windshieldMesh.material = this.crackedGlassMat;
     }
 
-    // Directional real-time 3D mesh crumpling + paint scuff darkening!
-    const radius = 0.76 + strength * 0.82;
-    const maxPush = 0.16 + strength * 0.44;
-    const tmpVert = new THREE.Vector3();
-    const inward = new THREE.Vector3();
+    // Ultra-fast scalar chassis-space BeamNG 3D mesh crumpling (25x faster on 50k+ vertex GLB meshes like Ferrari!)
+    const isGlbCar = this.spec.id === 'ferrari' || this.spec.id === 'drift' || this.spec.id === 'truck';
+    const radius = isGlbCar ? 1.12 + strength * 1.18 : 0.84 + strength * 0.88;
+    const radiusSq = radius * radius;
+    const maxPush = isGlbCar ? 0.36 + strength * 0.74 : 0.22 + strength * 0.48;
+    const falloffPow = isGlbCar ? 1.3 : 1.7;
+
+    const invChassisMatrix = this.chassisGroup.matrixWorld.clone().invert();
     const localNormal = worldNormal
       .clone()
-      .transformDirection(this.chassisGroup.matrixWorld.clone().invert())
+      .transformDirection(invChassisMatrix)
       .normalize();
+    const lnx = localNormal.x;
+    const lny = localNormal.y;
+    const lnz = localNormal.z;
+    const impX = localImpact.x;
+    const impY = localImpact.y;
+    const impZ = localImpact.z;
+
+    const toChassis = new THREE.Matrix4();
+    const toMesh = new THREE.Matrix4();
 
     for (const entry of this.deformableMeshes) {
       const mesh = entry.mesh;
       if (!mesh.visible || !mesh.parent) continue;
 
-      const meshImpact = mesh.worldToLocal(worldPoint.clone());
+      toChassis.multiplyMatrices(invChassisMatrix, mesh.matrixWorld);
+      toMesh.copy(toChassis).invert();
+      const tc = toChassis.elements;
+      const tm = toMesh.elements;
+
       const posAttr = mesh.geometry.attributes.position;
+      const colorAttr = entry.hasVertexColors ? mesh.geometry.attributes.color : null;
+      const cArr = colorAttr ? colorAttr.array : null;
       const arr = posAttr.array;
       const orig = entry.origPos;
+      const maxDef = entry.maxDeform;
+      const count = posAttr.count;
       let modified = false;
 
-      for (let i = 0; i < posAttr.count; i++) {
+      for (let i = 0; i < count; i++) {
         const ix = i * 3;
-        tmpVert.set(arr[ix], arr[ix + 1], arr[ix + 2]);
-        const d = tmpVert.distanceTo(meshImpact);
-        if (d < radius) {
-          const falloff = Math.pow(1 - d / radius, 2);
-          // Blend collision impact normal with inward structural collapse + organic metal fold ridges
-          inward
-            .set(-tmpVert.x * 0.5, -tmpVert.y * 0.25 + 0.06, -tmpVert.z * 0.55)
-            .addScaledVector(localNormal, 0.75);
-          if (inward.lengthSq() < 0.001) inward.set(0, 0.3, 0.5);
-          inward.normalize();
+        const ax = arr[ix];
+        const ay = arr[ix + 1];
+        const az = arr[ix + 2];
 
-          const crinkle =
-            Math.sin(orig[ix] * 16.5 + orig[ix + 2] * 11.3) * 0.28 +
-            Math.cos(orig[ix + 1] * 19.2 - orig[ix] * 7.4) * 0.18;
-          const push = falloff * maxPush * (1 + crinkle);
+        // Inlined chassis-space transform (zero object allocations!)
+        const vx = tc[0] * ax + tc[4] * ay + tc[8] * az + tc[12];
+        const dxImp = vx - impX;
+        if (dxImp > radius || dxImp < -radius) continue;
 
-          let nx = arr[ix] + inward.x * push;
-          let ny = arr[ix + 1] + inward.y * push;
-          let nz = arr[ix + 2] + inward.z * push;
+        const vy = tc[1] * ax + tc[5] * ay + tc[9] * az + tc[13];
+        const dyImp = vy - impY;
+        if (dyImp > radius || dyImp < -radius) continue;
 
-          const dx = nx - orig[ix];
-          const dy = ny - orig[ix + 1];
-          const dz = nz - orig[ix + 2];
-          const disp = Math.hypot(dx, dy, dz);
-          if (disp > entry.maxDeform) {
-            const scale = entry.maxDeform / disp;
-            nx = orig[ix] + dx * scale;
-            ny = orig[ix + 1] + dy * scale;
-            nz = orig[ix + 2] + dz * scale;
-          }
+        const vz = tc[2] * ax + tc[6] * ay + tc[10] * az + tc[14];
+        const dzImp = vz - impZ;
+        if (dzImp > radius || dzImp < -radius) continue;
 
-          arr[ix] = nx;
-          arr[ix + 1] = ny;
-          arr[ix + 2] = nz;
-          modified = true;
+        const dSq = dxImp * dxImp + dyImp * dyImp + dzImp * dzImp;
+        if (dSq >= radiusSq) continue;
+
+        const d = Math.sqrt(dSq);
+        const falloff = Math.pow(1 - d / radius, falloffPow);
+
+        // Blend impact normal with deep inward collapse + subtle hood/fender buckle
+        let px = -vx * 0.48 + lnx * 0.88;
+        let py = -vy * 0.18 + (vz < -0.6 ? 0.14 : 0.05) + lny * 0.88;
+        let pz = -vz * 0.56 + lnz * 0.88;
+        const pLenSq = px * px + py * py + pz * pz;
+        if (pLenSq < 0.001) {
+          px = 0;
+          py = 0.25;
+          pz = 0.6;
+        } else {
+          const invLen = 1 / Math.sqrt(pLenSq);
+          px *= invLen;
+          py *= invLen;
+          pz *= invLen;
         }
+
+        const ox = orig[ix];
+        const oy = orig[ix + 1];
+        const oz = orig[ix + 2];
+        const ocx = tc[0] * ox + tc[4] * oy + tc[8] * oz + tc[12];
+        const ocy = tc[1] * ox + tc[5] * oy + tc[9] * oz + tc[13];
+        const ocz = tc[2] * ox + tc[6] * oy + tc[10] * oz + tc[14];
+
+        const crinkle =
+          Math.sin(ocx * 15.5 + ocz * 11.8) * 0.34 +
+          Math.cos(ocy * 18.2 - ocx * 8.6) * 0.22 +
+          Math.sin(ocz * 23.0 + ocy * 13.0) * 0.14;
+        const push = falloff * maxPush * (1 + crinkle);
+
+        let nvx = vx + px * push;
+        let nvy = vy + py * push;
+        let nvz = vz + pz * push;
+
+        const dx = nvx - ocx;
+        const dy = nvy - ocy;
+        const dz = nvz - ocz;
+        const disp = Math.hypot(dx, dy, dz);
+        let finalDisp = disp;
+        if (disp > maxDef) {
+          const scale = maxDef / disp;
+          nvx = ocx + dx * scale;
+          nvy = ocy + dy * scale;
+          nvz = ocz + dz * scale;
+          finalDisp = maxDef;
+        }
+
+        // Transform back to mesh-local space
+        arr[ix] = tm[0] * nvx + tm[4] * nvy + tm[8] * nvz + tm[12];
+        arr[ix + 1] = tm[1] * nvx + tm[5] * nvy + tm[9] * nvz + tm[13];
+        arr[ix + 2] = tm[2] * nvx + tm[6] * nvy + tm[10] * nvz + tm[14];
+
+        // Localized bare-metal paint scrape right at the crushed crease!
+        if (cArr && finalDisp > 0.035) {
+          const scrape = Math.min(0.80, (finalDisp - 0.035) * 1.45);
+          const shade = 1.0 - scrape;
+          if (shade < cArr[ix]) {
+            cArr[ix] = Math.max(0.22, shade);
+            cArr[ix + 1] = Math.max(0.22, shade * 0.96);
+            cArr[ix + 2] = Math.max(0.25, shade * 0.98);
+          }
+        }
+        modified = true;
       }
 
       if (modified) {
         posAttr.needsUpdate = true;
+        if (colorAttr) colorAttr.needsUpdate = true;
         mesh.geometry.computeVertexNormals();
         entry.dents = Math.min(1, entry.dents + strength * 0.45);
-        // Subtle metallic scuffing & matte roughness on creased paint panels
         if (entry.origColorHex !== null && mesh.material && mesh.material.color) {
           const c = new THREE.Color(entry.origColorHex);
           c.multiplyScalar(1 - entry.dents * 0.24);
@@ -2033,6 +2528,11 @@ export class DeformableVehicle {
       }
     }
 
+    // Spawn flying painted body & carbon splinter chunks on medium/hard GLB impacts (Ferrari, Drift GT, Truck!)
+    if (isGlbCar && strength > 0.22) {
+      this.spawnCrashSplinters(worldPoint, worldNormal, strength);
+    }
+
     // Detach bumpers / hood / doors / fenders / spoiler into flying rigid-body debris!
     for (const part of this.detachableParts) {
       if (part.detached) continue;
@@ -2040,6 +2540,51 @@ export class DeformableVehicle {
       if (zoneDmg >= part.threshold && strength > 0.28) {
         this.detachPart(part, strength);
       }
+    }
+  }
+
+  spawnCrashSplinters(worldPoint, worldNormal, strength) {
+    // Keep total flying rigid debris capped for 60 FPS on mobile
+    if (this.detachedDebris.length >= 26) return;
+    const count = Math.min(6, Math.floor(2 + strength * 4));
+    for (let i = 0; i < count; i++) {
+      const isCarbon = i % 3 === 0;
+      const sx = 0.14 + Math.random() * 0.26;
+      const sy = 0.03 + Math.random() * 0.05;
+      const sz = 0.12 + Math.random() * 0.24;
+      const mat = new THREE.MeshStandardMaterial({
+        color: isCarbon ? 0x1a1e26 : this.spec.bodyColor,
+        metalness: isCarbon ? 0.35 : 0.65,
+        roughness: isCarbon ? 0.6 : 0.28,
+      });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      const px = worldPoint.x + (Math.random() - 0.5) * 0.5;
+      const py = Math.max(0.25, worldPoint.y + Math.random() * 0.45);
+      const pz = worldPoint.z + (Math.random() - 0.5) * 0.5;
+      mesh.position.set(px, py, pz);
+      mesh.castShadow = false;
+      this.scene.add(mesh);
+
+      const body = new CANNON.Body({
+        mass: 4.5,
+        material: this.chassisMaterial,
+        linearDamping: 0.15,
+        angularDamping: 0.18,
+      });
+      body.addShape(new CANNON.Box(new CANNON.Vec3(sx * 0.5, sy * 0.5, sz * 0.5)));
+      body.position.set(px, py, pz);
+      body.velocity.set(
+        this.chassisBody.velocity.x * 0.5 + worldNormal.x * (3 + strength * 5) + (Math.random() - 0.5) * 6,
+        2.5 + strength * 5.2 + Math.random() * 2.5,
+        this.chassisBody.velocity.z * 0.5 + worldNormal.z * (3 + strength * 5) + (Math.random() - 0.5) * 6
+      );
+      body.angularVelocity.set(
+        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 14,
+        (Math.random() - 0.5) * 14
+      );
+      this.world.addBody(body);
+      this.detachedDebris.push({ mesh, body, isSplinter: true });
     }
   }
 
@@ -2080,7 +2625,7 @@ export class DeformableVehicle {
     );
 
     this.world.addBody(body);
-    this.detachedDebris.push({ mesh, body });
+    this.detachedDebris.push({ mesh, body, isSplinter: false });
   }
 
   repair(keepPosition = true) {
@@ -2088,6 +2633,10 @@ export class DeformableVehicle {
       const posAttr = entry.mesh.geometry.attributes.position;
       posAttr.array.set(entry.origPos);
       posAttr.needsUpdate = true;
+      if (entry.hasVertexColors && entry.mesh.geometry.attributes.color) {
+        entry.mesh.geometry.attributes.color.array.fill(1.0);
+        entry.mesh.geometry.attributes.color.needsUpdate = true;
+      }
       entry.mesh.geometry.computeVertexNormals();
       entry.dents = 0;
       if (entry.origColorHex !== null && entry.mesh.material && entry.mesh.material.color) {
@@ -2108,6 +2657,11 @@ export class DeformableVehicle {
       part.mesh.quaternion.copy(part.origQuat);
     }
     for (const d of this.detachedDebris) {
+      if (d.isSplinter) {
+        this.scene.remove(d.mesh);
+        d.mesh.geometry?.dispose();
+        d.mesh.material?.dispose();
+      }
       this.world.removeBody(d.body);
     }
     this.detachedDebris = [];

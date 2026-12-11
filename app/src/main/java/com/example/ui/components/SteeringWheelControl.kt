@@ -55,7 +55,7 @@ fun SteeringWheelControl(
                     val cx = size.width / 2f
                     val cy = size.height / 2f
 
-                    var accumAngle = latestSteer * 125f
+                    var accumAngle = latestSteer * 160f
                     var prevAngle = Math.toDegrees(
                         atan2((down.position.y - cy).toDouble(), (down.position.x - cx).toDouble())
                     ).toFloat()
@@ -81,16 +81,16 @@ fun SteeringWheelControl(
                             if (diff > 180f) diff -= 360f
                             if (diff < -180f) diff += 360f
                             prevAngle = curAngle
-                            diff * 1.95f
+                            diff * 1.15f
                         } else {
-                            // Near center hub: instant full-lock horizontal swipe
+                            // Near center hub: smooth controlled horizontal swipe
                             val stepX = change.position.x - prevX
-                            stepX * 2.65f
+                            stepX * 1.45f
                         }
                         prevX = change.position.x
 
-                        accumAngle = (accumAngle + deltaDeg).coerceIn(-125f, 125f)
-                        latestCallback((accumAngle / 125f).coerceIn(-1f, 1f), true)
+                        accumAngle = (accumAngle + deltaDeg).coerceIn(-160f, 160f)
+                        latestCallback((accumAngle / 160f).coerceIn(-1f, 1f), true)
                         change.consume()
                     }
                     latestCallback(latestSteer, false)
@@ -113,7 +113,7 @@ fun SteeringWheelControl(
                 radius = radius
             )
 
-            rotate(degrees = steerValue * 240f, pivot = center) {
+            rotate(degrees = steerValue * 165f, pivot = center) {
                 // 3 Brushed metallic spokes (left, right, bottom)
                 val spokeBrush = Brush.linearGradient(
                     colors = listOf(Color(0xFF4B5563), Color(0xFF9CA3AF), Color(0xFF374151))
