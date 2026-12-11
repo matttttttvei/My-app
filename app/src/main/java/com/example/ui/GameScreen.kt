@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.webkit.WebViewAssetLoader
 import com.example.R
 import com.example.game.CameraMode
+import com.example.game.EngineStage
 import com.example.game.GameViewModel
 import com.example.ui.components.AutomaticGearShifter
 import com.example.ui.components.GarageBottomSheet
@@ -146,9 +147,9 @@ fun GameScreen(
         val isLandscape = maxWidth > maxHeight
         val isCompactHeight = maxHeight < 420.dp
         val wheelSize = when {
-            isLandscape && isCompactHeight -> 142.dp
-            isLandscape -> 162.dp
-            else -> 136.dp
+            isLandscape && isCompactHeight -> 196.dp
+            isLandscape -> 220.dp
+            else -> 184.dp
         }
 
         // 1. Fullscreen Hardware-Accelerated 3D WebGL Viewport (Three.js + Cannon-es)
@@ -270,12 +271,14 @@ fun GameScreen(
             )
         }
 
-        // 3. Top Telemetry HUD & Action Bar (Single sleek strip in landscape!)
+        // 3. Top Telemetry HUD & Action Bar (Digital Speedometer + 2D G-Force + Actions + Diagnostics)
         TopTelemetryBar(
             telemetry = uiState.telemetry,
             cameraMode = uiState.cameraMode,
             isSlowMo = uiState.isSlowMo,
             isSoundEnabled = uiState.isSoundEnabled,
+            isNightMode = uiState.isNightMode,
+            isHeadlightsOn = uiState.isHeadlightsOn,
             isLandscape = isLandscape,
             onRepair = { evalJs("window.CarSim && window.CarSim.repairCar();") },
             onReset = { evalJs("window.CarSim && window.CarSim.resetCar();") },
@@ -287,6 +290,14 @@ fun GameScreen(
                 val enabled = viewModel.toggleSlowMo()
                 evalJs("window.CarSim && window.CarSim.setSlowMo($enabled);")
             },
+            onToggleNightMode = {
+                val night = viewModel.toggleNightMode()
+                evalJs("window.CarSim && window.CarSim.setTimeOfDay($night);")
+            },
+            onToggleHeadlights = {
+                val on = viewModel.toggleHeadlights()
+                evalJs("window.CarSim && window.CarSim.setHeadlights($on);")
+            },
             onOpenGarage = { viewModel.setGarageSheetVisible(true) },
             onOpenMap = { viewModel.setMapSheetVisible(true) },
             onToggleSound = {
@@ -296,12 +307,48 @@ fun GameScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = if (isLandscape) 14.dp else 10.dp, vertical = 4.dp)
+                .padding(horizontal = if (isLandscape) 12.dp else 10.dp, vertical = 4.dp)
         )
 
-        // 4. Engine Destroyed Alert Pill with One-Tap Instant Repair
+        // 4a. Engine MIN / MID Tier Warning Pill (non-blocking at top-center)
         AnimatedVisibility(
-            visible = uiState.telemetry.isWrecked,
+            visible = uiState.telemetry.engineStage == EngineStage.MIN || uiState.telemetry.engineStage == EngineStage.MID,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = if (isLandscape) 78.dp else 122.dp)
+        ) {
+            val isMid = uiState.telemetry.engineStage == EngineStage.MID
+            val accent = if (isMid) TelemetryAmber else Color(0xFFFACC15)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(HudGlassBackground)
+                    .border(1.2.dp, accent.copy(alpha = 0.85f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                    .testTag("engine_stage_warning")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = stringResource(if (isMid) R.string.engine_mid_warn else R.string.engine_min_warn),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accent
+                )
+            }
+        }
+
+        // 4b. Engine CRITICAL Failure Alert Pill with One-Tap Instant Repair
+        AnimatedVisibility(
+            visible = uiState.telemetry.engineStage == EngineStage.CRIT || uiState.telemetry.isWrecked,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier

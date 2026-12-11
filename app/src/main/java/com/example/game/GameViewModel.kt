@@ -18,7 +18,6 @@ class GameViewModel : ViewModel() {
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
     init {
-        // Smooth caster auto-centering loop for steering wheel when released
         viewModelScope.launch {
             while (isActive) {
                 delay(16L)
@@ -108,6 +107,23 @@ class GameViewModel : ViewModel() {
         return next
     }
 
+    fun toggleNightMode(): Boolean {
+        val next = !_uiState.value.isNightMode
+        _uiState.update {
+            it.copy(
+                isNightMode = next,
+                isHeadlightsOn = if (next) true else it.isHeadlightsOn
+            )
+        }
+        return next
+    }
+
+    fun toggleHeadlights(): Boolean {
+        val next = !_uiState.value.isHeadlightsOn
+        _uiState.update { it.copy(isHeadlightsOn = next) }
+        return next
+    }
+
     fun updateSuspensionTuning(stiffness: Float, height: Float) {
         _uiState.update {
             it.copy(
@@ -149,6 +165,7 @@ class GameViewModel : ViewModel() {
                 listOf(0.25f, 0.25f, 0.25f, 0.25f)
             }
             val status = obj.optString("modelStatus", "ready")
+            val engineStage = EngineStage.fromCode(obj.optString("engineStage", "OK"))
 
             _uiState.update { state ->
                 state.copy(
@@ -157,7 +174,7 @@ class GameViewModel : ViewModel() {
                     telemetry = TelemetryState(
                         speedKmh = obj.optInt("speedKmh", 0),
                         rpm = obj.optInt("rpm", 850),
-                        maxRpm = obj.optInt("maxRpm", 8800),
+                        maxRpm = obj.optInt("maxRpm", 7600),
                         gearMode = gearMode,
                         autoGear = obj.optInt("autoGear", 1),
                         damageTotal = obj.optInt("damageTotal", 0),
@@ -166,8 +183,16 @@ class GameViewModel : ViewModel() {
                         damageLeft = obj.optInt("damageLeft", 0),
                         damageRight = obj.optInt("damageRight", 0),
                         engineHealth = obj.optInt("engineHealth", 100),
+                        engineStage = engineStage,
+                        brakeTemp = obj.optInt("brakeTemp", 0),
+                        radiatorLeak = obj.optBoolean("radiatorLeak", false),
+                        flatTires = obj.optInt("flatTires", 0),
+                        brokenLights = obj.optInt("brokenLights", 0),
+                        gearboxSlip = obj.optBoolean("gearboxSlip", false),
                         suspension = susp,
                         gForce = obj.optDouble("gForce", 0.0).toFloat(),
+                        gLat = obj.optDouble("gLat", 0.0).toFloat(),
+                        gLong = obj.optDouble("gLong", 0.0).toFloat(),
                         isWrecked = obj.optBoolean("isWrecked", false),
                         modelStatus = status
                     )

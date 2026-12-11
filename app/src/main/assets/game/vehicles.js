@@ -7,6 +7,36 @@ const FERRARI_GLB_URL = './models/ferrari.glb';
 const DRACO_DECODER_PATH = './vendor/draco/';
 
 export const VEHICLE_SPECS = {
+  modular: {
+    id: 'modular',
+    name: 'Спорт-Седан V8 (Детальный)',
+    mass: 1540,
+    chassisHalfExtents: [0.95, 0.4, 2.28],
+    chassisMeshOffsetY: -0.32,
+    wheelRadius: 0.37,
+    wheelWidth: 0.27,
+    wheelPositions: [
+      [-0.86, -0.04, -1.4],  // FL
+      [0.86, -0.04, -1.4],   // FR
+      [-0.86, -0.04, 1.38],  // RL
+      [0.86, -0.04, 1.38],   // RR
+    ],
+    suspensionStiffness: 34,
+    suspensionRestLength: 0.42,
+    dampingRelaxation: 2.7,
+    dampingCompression: 3.9,
+    maxSuspensionTravel: 0.38,
+    frictionSlip: 2.55,
+    rollInfluence: 0.16,
+    maxEngineForce: 5400,
+    maxBrakeForce: 96,
+    maxSteer: 0.56,
+    maxRpm: 7600,
+    audioPitch: 1.05,
+    awd: false,
+    bodyColor: 0x1d4ed8,
+    accentColor: 0x141821,
+  },
   ferrari: {
     id: 'ferrari',
     name: 'Ferrari 458 GT',
@@ -16,10 +46,10 @@ export const VEHICLE_SPECS = {
     wheelRadius: 0.36,
     wheelWidth: 0.28,
     wheelPositions: [
-      [-0.84, -0.02, -1.36], // FL
-      [0.84, -0.02, -1.36],  // FR
-      [-0.86, -0.02, 1.32],  // RL
-      [0.86, -0.02, 1.32],   // RR
+      [-0.84, -0.02, -1.36],
+      [0.84, -0.02, -1.36],
+      [-0.86, -0.02, 1.32],
+      [0.86, -0.02, 1.32],
     ],
     suspensionStiffness: 38,
     suspensionRestLength: 0.36,
@@ -28,8 +58,8 @@ export const VEHICLE_SPECS = {
     maxSuspensionTravel: 0.32,
     frictionSlip: 2.65,
     rollInfluence: 0.14,
-    maxEngineForce: 5600,
-    maxBrakeForce: 95,
+    maxEngineForce: 5800,
+    maxBrakeForce: 98,
     maxSteer: 0.56,
     maxRpm: 8800,
     audioPitch: 1.28,
@@ -94,10 +124,28 @@ export const VEHICLE_SPECS = {
     maxRpm: 5800,
     audioPitch: 0.76,
     awd: true,
-    bodyColor: 0x2563eb,
+    bodyColor: 0x059669,
     accentColor: 0x111827,
   },
 };
+
+// Helical 3D curve for realistic coilover suspension springs
+class HelixSpringCurve extends THREE.Curve {
+  constructor(radius = 0.065, turns = 7.5, height = 1.0) {
+    super();
+    this.radius = radius;
+    this.turns = turns;
+    this.height = height;
+  }
+
+  getPoint(t, optionalTarget = new THREE.Vector3()) {
+    const angle = t * Math.PI * 2 * this.turns;
+    const x = Math.cos(angle) * this.radius;
+    const y = (t - 0.5) * this.height;
+    const z = Math.sin(angle) * this.radius;
+    return optionalTarget.set(x, y, z);
+  }
+}
 
 function createCrackedGlassTexture() {
   const c = document.createElement('canvas');
@@ -110,8 +158,8 @@ function createCrackedGlassTexture() {
   const cx = 128;
   const cy = 128;
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-  for (let i = 0; i < 26; i++) {
-    const ang = (i / 26) * Math.PI * 2 + (Math.random() - 0.5) * 0.15;
+  for (let i = 0; i < 28; i++) {
+    const ang = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.15;
     ctx.lineWidth = i % 3 === 0 ? 2.2 : 1.1;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
@@ -123,7 +171,7 @@ function createCrackedGlassTexture() {
     }
     ctx.stroke();
   }
-  for (let ring = 22; ring <= 115; ring += 24) {
+  for (let ring = 20; ring <= 116; ring += 22) {
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.arc(cx, cy, ring, 0, Math.PI * 2);
@@ -143,12 +191,10 @@ function createCrashTestDecalTexture(baseHex) {
   ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle metallic panel seams
   ctx.strokeStyle = 'rgba(0,0,0,0.28)';
   ctx.lineWidth = 4;
   ctx.strokeRect(12, 12, 488, 488);
 
-  // BeamNG crash-test target bullseye emblem
   const drawTarget = (x, y, r) => {
     ctx.save();
     ctx.translate(x, y);
@@ -182,23 +228,43 @@ function createCrashTestDecalTexture(baseHex) {
   return tex;
 }
 
-function createProceduralWheel(radius, width, isOffroad) {
+function createRadiatorFinTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.fillStyle = '#94a3b8';
+  for (let y = 0; y < 128; y += 6) {
+    ctx.fillRect(0, y, 128, 2);
+  }
+  ctx.fillStyle = '#1e293b';
+  for (let x = 0; x < 128; x += 16) {
+    ctx.fillRect(x, 0, 2, 128);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createProceduralWheel(radius, width, isOffroad, brakeDiscMats) {
   const group = new THREE.Group();
 
   // Tire rubber cylinder
   const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 24);
   tireGeo.rotateZ(Math.PI / 2);
   const tireMat = new THREE.MeshStandardMaterial({
-    color: 0x1a1c20,
-    roughness: 0.86,
+    color: 0x171a1f,
+    roughness: 0.88,
     metalness: 0.08,
   });
   const tire = new THREE.Mesh(tireGeo, tireMat);
+  tire.name = 'tire_rubber';
   tire.castShadow = true;
   tire.receiveShadow = true;
   group.add(tire);
 
-  // Knobby offroad treads
   if (isOffroad) {
     const treadMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.92 });
     const treadGeo = new THREE.BoxGeometry(width * 0.92, 0.045, 0.09);
@@ -211,32 +277,45 @@ function createProceduralWheel(radius, width, isOffroad) {
     }
   }
 
-  // Alloy rim
-  const rimGeo = new THREE.CylinderGeometry(radius * 0.62, radius * 0.62, width + 0.015, 16);
+  // Outer alloy rim barrel
+  const rimGeo = new THREE.CylinderGeometry(radius * 0.64, radius * 0.64, width + 0.014, 18);
   rimGeo.rotateZ(Math.PI / 2);
   const rimMat = new THREE.MeshStandardMaterial({
-    color: isOffroad ? 0x374151 : 0xd1d5db,
-    roughness: 0.25,
-    metalness: 0.85,
+    color: isOffroad ? 0x374151 : 0xd4dae3,
+    roughness: 0.24,
+    metalness: 0.86,
   });
-  const rim = new THREE.Mesh(rimGeo, rimMat);
-  group.add(rim);
+  group.add(new THREE.Mesh(rimGeo, rimMat));
 
-  // 5 Rim spokes
-  const spokeMat = new THREE.MeshStandardMaterial({
-    color: isOffroad ? 0x1f2937 : 0x9ca3af,
-    roughness: 0.3,
-    metalness: 0.8,
+  // Ventilated brake rotor disc inside wheel (glows red-hot under heavy braking!)
+  const rotorMat = new THREE.MeshStandardMaterial({
+    color: 0x8b95a5,
+    emissive: 0xff2200,
+    emissiveIntensity: 0.0,
+    roughness: 0.32,
+    metalness: 0.88,
   });
-  const spokeGeo = new THREE.BoxGeometry(width + 0.025, radius * 1.15, 0.055);
+  brakeDiscMats.push(rotorMat);
+  const rotorGeo = new THREE.CylinderGeometry(radius * 0.54, radius * 0.54, width * 0.35, 18);
+  rotorGeo.rotateZ(Math.PI / 2);
+  const rotor = new THREE.Mesh(rotorGeo, rotorMat);
+  group.add(rotor);
+
+  // 5 Motorsport rim spokes
+  const spokeMat = new THREE.MeshStandardMaterial({
+    color: isOffroad ? 0x1f2937 : 0xa5aebc,
+    roughness: 0.28,
+    metalness: 0.84,
+  });
+  const spokeGeo = new THREE.BoxGeometry(width + 0.024, radius * 1.18, 0.048);
   for (let i = 0; i < 5; i++) {
     const s = new THREE.Mesh(spokeGeo, spokeMat);
     s.rotation.x = (i / 5) * Math.PI;
     group.add(s);
   }
 
-  // Red brake caliper / center hub
-  const hubGeo = new THREE.CylinderGeometry(radius * 0.18, radius * 0.18, width + 0.035, 12);
+  // Center hub nut
+  const hubGeo = new THREE.CylinderGeometry(radius * 0.16, radius * 0.16, width + 0.036, 12);
   hubGeo.rotateZ(Math.PI / 2);
   const hubMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.6 });
   group.add(new THREE.Mesh(hubGeo, hubMat));
@@ -252,18 +331,28 @@ export class DeformableVehicle {
     this.chassisMaterial = chassisMaterial;
     this.onStatusChange = onStatusChange;
 
-    this.spec = VEHICLE_SPECS.ferrari;
+    this.spec = VEHICLE_SPECS.modular;
     this.chassisBody = null;
     this.vehicle = null;
     this.chassisGroup = null;
     this.visualRoot = null;
     this.wheelGroups = [];
-    this.strutMeshes = [];
-    this.deformableMeshes = []; // { mesh, origPos, zone, maxDeform }
-    this.detachableParts = [];   // { mesh, zone, threshold, detached, origParent, origPos, origQuat, size, mass }
-    this.detachedDebris = [];    // { mesh, body }
+    this.suspensionRigs = []; // { coil, upperDamper, lowerDamper, lowerArm, upperArm, caliper }
+    this.deformableMeshes = [];
+    this.detachableParts = [];
+    this.detachedDebris = [];
     this.brakeLights = [];
     this.reverseLights = [];
+    this.brakeDiscMats = [];
+    this.headlightSpots = [];
+    this.headlightCones = [];
+    this.headlightLensMats = [];
+    this.headlightsBroken = [false, false];
+    this.headlightsEnabled = true;
+    this.isNightMode = false;
+    this.hoodMesh = null;
+    this.doorMeshes = { left: null, right: null };
+    this.engineFanMesh = null;
     this.windshieldMesh = null;
     this.intactGlassMat = null;
     this.crackedGlassMat = null;
@@ -275,6 +364,7 @@ export class DeformableVehicle {
     this.gltfLoader.setDRACOLoader(dracoLoader);
 
     this.crackedTexture = createCrackedGlassTexture();
+    this.radiatorTexture = createRadiatorFinTexture();
 
     this.stiffnessScale = 1.0;
     this.heightOffset = 0.0;
@@ -290,10 +380,14 @@ export class DeformableVehicle {
       right: 0,
       roof: 0,
       engine: 0,
+      radiator: 0,
+      gearbox: 0,
       total: 0,
     };
     this.wheelCamberDamage = [0, 0, 0, 0];
+    this.wheelBurst = [false, false, false, false];
     this.wheelBentSteer = 0;
+    this.headlightsBroken = [false, false];
     this.lastImpactTime = 0;
   }
 
@@ -322,18 +416,33 @@ export class DeformableVehicle {
     for (const wg of this.wheelGroups) {
       this.scene.remove(wg);
     }
+    for (const rig of this.suspensionRigs) {
+      this.scene.remove(rig.coil);
+      this.scene.remove(rig.lowerDamper);
+      this.scene.remove(rig.upperPiston);
+      this.scene.remove(rig.lowerArm);
+      this.scene.remove(rig.upperArm);
+      if (rig.caliper) this.scene.remove(rig.caliper);
+    }
     this.wheelGroups = [];
-    this.strutMeshes = [];
+    this.suspensionRigs = [];
     this.deformableMeshes = [];
     this.detachableParts = [];
     this.brakeLights = [];
     this.reverseLights = [];
+    this.brakeDiscMats = [];
+    this.headlightSpots = [];
+    this.headlightCones = [];
+    this.headlightLensMats = [];
+    this.hoodMesh = null;
+    this.doorMeshes = { left: null, right: null };
+    this.engineFanMesh = null;
     this.windshieldMesh = null;
   }
 
   spawn(vehicleId, spawnPos, spawnYaw = 0, onCollideCallback) {
     this.disposeCurrent();
-    this.spec = VEHICLE_SPECS[vehicleId] || VEHICLE_SPECS.ferrari;
+    this.spec = VEHICLE_SPECS[vehicleId] || VEHICLE_SPECS.modular;
     this.onCollideCallback = onCollideCallback;
     this.resetDamageState();
 
@@ -342,10 +451,9 @@ export class DeformableVehicle {
     this.chassisBody = new CANNON.Body({
       mass: this.spec.mass,
       material: this.chassisMaterial,
-      angularDamping: 0.35,
-      linearDamping: 0.05,
+      angularDamping: 0.38,
+      linearDamping: 0.04,
     });
-    // Lower chassis box + upper cabin box for realistic roll center & roof crashes
     this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(hx, hy, hz)), new CANNON.Vec3(0, 0, 0));
     this.chassisBody.addShape(
       new CANNON.Box(new CANNON.Vec3(hx * 0.78, hy * 0.85, hz * 0.44)),
@@ -353,6 +461,8 @@ export class DeformableVehicle {
     );
     this.chassisBody.position.set(spawnPos.x, spawnPos.y + 0.5, spawnPos.z);
     this.chassisBody.quaternion.setFromEuler(0, spawnYaw, 0);
+    this.chassisBody.interpolatedPosition.copy(this.chassisBody.position);
+    this.chassisBody.interpolatedQuaternion.copy(this.chassisBody.quaternion);
 
     // 2. Cannon-es RaycastVehicle with real 4-wheel suspension
     this.vehicle = new CANNON.RaycastVehicle({
@@ -370,7 +480,7 @@ export class DeformableVehicle {
       frictionSlip: this.spec.frictionSlip,
       dampingRelaxation: this.spec.dampingRelaxation,
       dampingCompression: this.spec.dampingCompression,
-      maxSuspensionForce: 140000,
+      maxSuspensionForce: 145000,
       rollInfluence: this.spec.rollInfluence,
       axleLocal: new CANNON.Vec3(-1, 0, 0),
       chassisConnectionPointLocal: new CANNON.Vec3(),
@@ -389,62 +499,469 @@ export class DeformableVehicle {
     }
     this.vehicle.addToWorld(this.world);
 
-    // Collision listener for real-time BeamNG deformation
     this.chassisBody.addEventListener('collide', (event) => {
       this.handleCollision(event);
     });
 
-    // 3. Visual Three.js Chassis Group + Visible Suspension Struts
+    // 3. Visual Three.js Chassis Group + Realistic Coilover Suspension Rigs
     this.chassisGroup = new THREE.Group();
+    this.chassisGroup.position.copy(this.chassisBody.position);
+    this.chassisGroup.quaternion.copy(this.chassisBody.quaternion);
     this.scene.add(this.chassisGroup);
 
-    this.buildSuspensionStruts();
+    this.buildRealisticSuspensionRigs();
 
     if (vehicleId === 'ferrari') {
-      // Build immediate fallback GT body, then swap in real ferrari.glb from Three.js repo!
       this.buildProceduralCar('ferrari');
       this.loadAndAttachFerrariGLB();
+    } else if (vehicleId === 'modular') {
+      this.buildModularV8Car();
+      if (this.onStatusChange) this.onStatusChange('ready');
     } else {
       this.buildProceduralCar(vehicleId);
       if (this.onStatusChange) this.onStatusChange('ready');
     }
+
+    this.attachHeadlightSystem();
   }
 
-  buildSuspensionStruts() {
-    // Visible metallic coilover springs inside wheel arches linking chassis to wheels
+  buildRealisticSuspensionRigs() {
+    // Realistic 3D helical coil springs + shock absorber cylinders + chrome piston rods + A-arm wishbones + brake calipers!
+    const springColor =
+      this.spec.id === 'offroad' ? 0xef4444 : this.spec.id === 'modular' ? 0x3b82f6 : 0xf59e0b;
     const springMat = new THREE.MeshStandardMaterial({
-      color: this.spec.id === 'offroad' ? 0xef4444 : 0xf59e0b,
-      roughness: 0.35,
-      metalness: 0.75,
+      color: springColor,
+      roughness: 0.28,
+      metalness: 0.72,
+    });
+    const damperBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x1f2937,
+      roughness: 0.42,
+      metalness: 0.78,
+    });
+    const chromeRodMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.14,
+      metalness: 0.95,
     });
     const armMat = new THREE.MeshStandardMaterial({
-      color: 0x374151,
-      roughness: 0.5,
-      metalness: 0.8,
+      color: 0x475569,
+      roughness: 0.48,
+      metalness: 0.82,
+    });
+    const caliperMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      roughness: 0.35,
+      metalness: 0.55,
     });
 
-    this.strutMeshes = [];
+    const helixCurve = new HelixSpringCurve(0.068, 7.5, 1.0);
+    const coilGeo = new THREE.TubeGeometry(helixCurve, 72, 0.014, 7, false);
+    const lowerDamperGeo = new THREE.CylinderGeometry(0.036, 0.036, 0.52, 10);
+    const upperPistonGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.65, 8);
+    const armGeo = new THREE.CylinderGeometry(0.022, 0.022, 1.0, 8);
+    const caliperGeo = new THREE.BoxGeometry(0.08, 0.16, 0.11);
+
+    this.suspensionRigs = [];
     for (let i = 0; i < 4; i++) {
-      const strutGroup = new THREE.Group();
-      const coilGeo = new THREE.CylinderGeometry(0.065, 0.065, 1.0, 10);
       const coil = new THREE.Mesh(coilGeo, springMat);
-      strutGroup.add(coil);
+      const lowerDamper = new THREE.Mesh(lowerDamperGeo, damperBodyMat);
+      const upperPiston = new THREE.Mesh(upperPistonGeo, chromeRodMat);
+      const lowerArm = new THREE.Mesh(armGeo, armMat);
+      const upperArm = new THREE.Mesh(armGeo, armMat);
+      const caliper = new THREE.Mesh(caliperGeo, caliperMat);
 
-      const damperGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.05, 8);
-      const damper = new THREE.Mesh(damperGeo, armMat);
-      strutGroup.add(damper);
-
-      this.scene.add(strutGroup);
-      this.strutMeshes.push(strutGroup);
+      this.scene.add(coil, lowerDamper, upperPiston, lowerArm, upperArm, caliper);
+      this.suspensionRigs.push({ coil, lowerDamper, upperPiston, lowerArm, upperArm, caliper });
     }
   }
 
-  registerDeformable(mesh, zone, maxDeform = 0.42) {
+  attachHeadlightSystem() {
+    // Clear previous headlights if any
+    for (const s of this.headlightSpots) {
+      this.chassisGroup?.remove(s);
+      this.chassisGroup?.remove(s.target);
+    }
+    for (const c of this.headlightCones) {
+      this.chassisGroup?.remove(c);
+    }
+    this.headlightSpots = [];
+    this.headlightCones = [];
+
+    const yPos = this.spec.id === 'offroad' ? 0.44 : 0.24;
+    const zPos = -2.22;
+    const coneGeo = new THREE.ConeGeometry(2.1, 14.5, 14, 1, true);
+    coneGeo.rotateX(Math.PI / 2);
+    coneGeo.translate(0, 0, -7.25);
+
+    const xs = [-0.66, 0.66];
+    for (let i = 0; i < 2; i++) {
+      const sx = xs[i];
+      const spot = new THREE.SpotLight(0xfff4d8, 8, 82, 0.52, 0.58, 1.25);
+      spot.position.set(sx, yPos, zPos);
+      spot.target.position.set(sx * 1.15, -1.65, -26);
+      spot.castShadow = false; // Keeps mobile FPS silky smooth at 60fps
+      this.chassisGroup.add(spot);
+      this.chassisGroup.add(spot.target);
+      this.headlightSpots.push(spot);
+
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: 0xfff3c4,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const cone = new THREE.Mesh(coneGeo, coneMat);
+      cone.position.set(sx, yPos, zPos - 0.06);
+      cone.rotation.x = -0.06;
+      this.chassisGroup.add(cone);
+      this.headlightCones.push(cone);
+    }
+
+    this.setHeadlightsEnabled(this.headlightsEnabled, this.isNightMode);
+  }
+
+  setHeadlightsEnabled(enabled, isNight = this.isNightMode) {
+    this.headlightsEnabled = !!enabled;
+    this.isNightMode = !!isNight;
+
+    for (let i = 0; i < 2; i++) {
+      const working = this.headlightsEnabled && !this.headlightsBroken[i];
+      if (this.headlightSpots[i]) {
+        this.headlightSpots[i].intensity = working ? (this.isNightMode ? 48 : 8) : 0;
+      }
+      if (this.headlightCones[i]) {
+        this.headlightCones[i].visible = working && this.isNightMode;
+        this.headlightCones[i].material.opacity = working && this.isNightMode ? 0.11 : 0;
+      }
+      if (this.headlightLensMats[i]) {
+        this.headlightLensMats[i].emissiveIntensity = working ? (this.isNightMode ? 3.2 : 1.5) : 0.0;
+        this.headlightLensMats[i].color.setHex(this.headlightsBroken[i] ? 0x262930 : 0xffffff);
+      }
+    }
+  }
+
+  setBrakeHeat(temp01) {
+    const t = Math.max(0, Math.min(1, temp01));
+    const glow = Math.max(0, (t - 0.25) / 0.75);
+    for (const mat of this.brakeDiscMats) {
+      mat.emissiveIntensity = glow * glow * 3.4;
+      if (t > 0.72) {
+        mat.emissive.setHex(0xff6b00); // Blazing orange-hot
+      } else {
+        mat.emissive.setHex(0xdc1400); // Cherry red-hot
+      }
+    }
+  }
+
+  animateEngineParts(dt, rpm) {
+    if (this.engineFanMesh && rpm > 50) {
+      this.engineFanMesh.rotation.z += dt * (rpm / 120);
+    }
+  }
+
+  registerDeformable(mesh, zone, maxDeform = 0.44) {
     if (!mesh.geometry || !mesh.geometry.attributes.position) return;
-    // Clone geometry so repairing or switching cars never corrupts shared geometries
     mesh.geometry = mesh.geometry.clone();
     const origPos = new Float32Array(mesh.geometry.attributes.position.array);
-    this.deformableMeshes.push({ mesh, origPos, zone, maxDeform });
+    // Clone material per panel if standard/physical so damaged panels can show scuff/darkening independently
+    let origColorHex = null;
+    if (mesh.material && mesh.material.color && !Array.isArray(mesh.material)) {
+      origColorHex = mesh.material.color.getHex();
+    }
+    this.deformableMeshes.push({ mesh, origPos, zone, maxDeform, origColorHex, dents: 0 });
+  }
+
+  // ============================================================================
+  // HIGH-DETAIL MULTI-PART MODULAR V8 VEHICLE (25+ parts, full realistic V8 engine!)
+  // ============================================================================
+  buildModularV8Car() {
+    if (this.visualRoot) {
+      this.chassisGroup.remove(this.visualRoot);
+    }
+    this.deformableMeshes = [];
+    this.detachableParts = [];
+    this.brakeLights = [];
+    this.reverseLights = [];
+    this.brakeDiscMats = [];
+    this.headlightLensMats = [];
+    this.hoodMesh = null;
+    this.doorMeshes = { left: null, right: null };
+    this.engineFanMesh = null;
+
+    for (const wg of this.wheelGroups) {
+      this.scene.remove(wg);
+    }
+    this.wheelGroups = [];
+
+    const root = new THREE.Group();
+    root.position.y = this.spec.chassisMeshOffsetY;
+    this.visualRoot = root;
+    this.chassisGroup.add(root);
+
+    const makePaintMat = () =>
+      new THREE.MeshPhysicalMaterial({
+        color: this.spec.bodyColor,
+        metalness: 0.46,
+        roughness: 0.22,
+        clearcoat: 0.8,
+        clearcoatRoughness: 0.12,
+        envMapIntensity: 0.78,
+      });
+
+    const frameSteelMat = new THREE.MeshStandardMaterial({ color: 0x222730, roughness: 0.65, metalness: 0.72 });
+    const aluminumMat = new THREE.MeshStandardMaterial({ color: 0xbec6d2, roughness: 0.34, metalness: 0.85 });
+    const valveRedMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.32, metalness: 0.5 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xdbe3ee, roughness: 0.16, metalness: 0.92 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x161a22, roughness: 0.56, metalness: 0.35 });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.82, metalness: 0.08 });
+    const radMat = new THREE.MeshStandardMaterial({ map: this.radiatorTexture, roughness: 0.45, metalness: 0.7 });
+
+    this.intactGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x0b1220,
+      metalness: 0.85,
+      roughness: 0.08,
+      transparent: true,
+      opacity: 0.68,
+      envMapIntensity: 0.7,
+    });
+    this.crackedGlassMat = new THREE.MeshStandardMaterial({
+      map: this.crackedTexture,
+      transparent: true,
+      opacity: 0.88,
+      roughness: 0.45,
+    });
+
+    // --- 1. STRUCTURAL CHASSIS FRAME RAILS, SUBFRAMES & UNDERBODY EXHAUST ---
+    for (const sx of [-0.52, 0.52]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 4.18), frameSteelMat);
+      rail.position.set(sx, 0.16, 0);
+      root.add(rail);
+    }
+    const floorPan = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.09, 2.35), frameSteelMat);
+    floorPan.position.set(0, 0.16, 0.18);
+    root.add(floorPan);
+
+    // Front & rear crash bars
+    const frontCrashBar = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 0.12), aluminumMat);
+    frontCrashBar.position.set(0, 0.34, -2.08);
+    root.add(frontCrashBar);
+    const rearCrashBar = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 0.12), aluminumMat);
+    rearCrashBar.position.set(0, 0.34, 2.12);
+    root.add(rearCrashBar);
+
+    // Twin exhaust system & rear differential
+    const diff = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), frameSteelMat);
+    diff.position.set(0, 0.16, 1.38);
+    root.add(diff);
+    for (const sx of [-0.36, 0.36]) {
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 3.2, 8), chromeMat);
+      pipe.rotation.x = Math.PI / 2;
+      pipe.position.set(sx, 0.12, 0.55);
+      root.add(pipe);
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.25, 10), chromeMat);
+      tip.rotation.x = Math.PI / 2;
+      tip.position.set(sx, 0.18, 2.26);
+      root.add(tip);
+    }
+
+    // --- 2. FULL REALISTIC UNDER-HOOD V8 ENGINE ASSEMBLY ---
+    const engineGroup = new THREE.Group();
+    engineGroup.position.set(0, 0.36, -1.36);
+
+    // Engine block & oil pan
+    const block = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.38, 0.72), aluminumMat);
+    block.position.y = 0.08;
+    engineGroup.add(block);
+
+    // Twin angled V8 cylinder heads + red valve covers + 8 intake runners
+    for (const side of [-1, 1]) {
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.68), aluminumMat);
+      head.position.set(side * 0.27, 0.28, 0);
+      head.rotation.z = -side * 0.52;
+      engineGroup.add(head);
+
+      const valveCover = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.64), valveRedMat);
+      valveCover.position.set(side * 0.32, 0.39, 0);
+      valveCover.rotation.z = -side * 0.52;
+      engineGroup.add(valveCover);
+
+      // 4 chrome exhaust header tubes per side
+      for (let cyl = 0; cyl < 4; cyl++) {
+        const runner = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.22, 7), chromeMat);
+        runner.position.set(side * 0.14, 0.44, -0.22 + cyl * 0.15);
+        runner.rotation.z = side * 0.45;
+        engineGroup.add(runner);
+      }
+    }
+
+    // Central supercharger / intake plenum
+    const plenum = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.62), trimMat);
+    plenum.position.set(0, 0.48, 0);
+    engineGroup.add(plenum);
+
+    // Air intake cone & piping
+    const intakePipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.46, 10), chromeMat);
+    intakePipe.rotation.x = Math.PI / 2;
+    intakePipe.position.set(0.2, 0.44, -0.42);
+    engineGroup.add(intakePipe);
+
+    // Spinning cooling fan & front pulley
+    const fanHub = new THREE.Group();
+    fanHub.position.set(0, 0.2, -0.41);
+    const pulley = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 12), chromeMat);
+    pulley.rotation.x = Math.PI / 2;
+    fanHub.add(pulley);
+    for (let b = 0; b < 5; b++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.28, 0.015), trimMat);
+      blade.rotation.z = (b / 5) * Math.PI * 2;
+      fanHub.add(blade);
+    }
+    engineGroup.add(fanHub);
+    this.engineFanMesh = fanHub;
+
+    // Front Radiator Core & Battery
+    const radiator = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.44, 0.08), radMat);
+    radiator.position.set(0, 0.16, -0.58);
+    engineGroup.add(radiator);
+
+    const battery = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.18), trimMat);
+    battery.position.set(-0.56, 0.16, -0.32);
+    engineGroup.add(battery);
+
+    root.add(engineGroup);
+
+    // --- 3. DETAILED CABIN INTERIOR (Seats, Dashboard, Rollcage, Steering Wheel) ---
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.3, 0.42), trimMat);
+    dash.position.set(0, 0.68, -0.52);
+    root.add(dash);
+    const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 8, 16), trimMat);
+    steerWheel.position.set(-0.36, 0.78, -0.26);
+    steerWheel.rotation.x = -0.35;
+    root.add(steerWheel);
+
+    for (const sx of [-0.36, 0.36]) {
+      const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.48), seatMat);
+      seatBase.position.set(sx, 0.34, 0.15);
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.62, 0.12), seatMat);
+      seatBack.position.set(sx, 0.68, 0.36);
+      seatBack.rotation.x = -0.18;
+      root.add(seatBase, seatBack);
+    }
+
+    // Structural steel rollcage pillars
+    for (const sx of [-0.74, 0.74]) {
+      const aPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.68, 8), frameSteelMat);
+      aPillar.position.set(sx, 0.96, -0.56);
+      aPillar.rotation.x = 0.56;
+      const bPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.58, 8), frameSteelMat);
+      bPillar.position.set(sx, 0.96, 0.2);
+      const cPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.66, 8), frameSteelMat);
+      cPillar.position.set(sx, 0.96, 0.94);
+      cPillar.rotation.x = -0.52;
+      root.add(aPillar, bPillar, cPillar);
+    }
+
+    // --- 4. DEFORMABLE & DETACHABLE BODY PANELS ---
+    const addPart = (w, h, d, sx, sy, sz, x, y, z, mat, zone, rx = 0, detachThreshold = 0, mass = 22) => {
+      const geo = new THREE.BoxGeometry(w, h, d, sx, sy, sz);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.x = rx;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      root.add(mesh);
+      this.registerDeformable(mesh, zone, 0.46);
+      if (detachThreshold > 0) {
+        this.detachableParts.push({
+          mesh,
+          zone,
+          threshold: detachThreshold,
+          detached: false,
+          origParent: root,
+          origPos: mesh.position.clone(),
+          origQuat: mesh.quaternion.clone(),
+          size: [w, h, d],
+          mass,
+        });
+      }
+      return mesh;
+    };
+
+    // Hinged Detachable Hood (reveals full V8 engine underneath!)
+    this.hoodMesh = addPart(1.66, 0.1, 1.42, 8, 2, 10, 0, 0.88, -1.42, makePaintMat(), 'front', 0.08, 0.52, 24);
+
+    // Front Left & Right Fenders (detachable on severe corner impacts!)
+    addPart(0.24, 0.56, 1.46, 3, 5, 8, -0.85, 0.56, -1.42, makePaintMat(), 'left', 0, 0.72, 18);
+    addPart(0.24, 0.56, 1.46, 3, 5, 8, 0.85, 0.56, -1.42, makePaintMat(), 'right', 0, 0.72, 18);
+
+    // Left & Right Doors (swing ajar when damaged, rip off on heavy T-bone!)
+    this.doorMeshes.left = addPart(0.14, 0.58, 1.62, 2, 5, 8, -0.89, 0.54, 0.14, makePaintMat(), 'left', 0, 0.64, 26);
+    this.doorMeshes.right = addPart(0.14, 0.58, 1.62, 2, 5, 8, 0.89, 0.54, 0.14, makePaintMat(), 'right', 0, 0.64, 26);
+
+    // Side mirrors
+    addPart(0.18, 0.1, 0.14, 2, 2, 2, -1.04, 0.86, -0.45, trimMat, 'left', 0, 0.25, 4);
+    addPart(0.18, 0.1, 0.14, 2, 2, 2, 1.04, 0.86, -0.45, trimMat, 'right', 0, 0.25, 4);
+
+    // Rear Quarter Panels
+    addPart(0.24, 0.58, 1.24, 3, 5, 7, -0.85, 0.58, 1.56, makePaintMat(), 'left');
+    addPart(0.24, 0.58, 1.24, 3, 5, 7, 0.85, 0.58, 1.56, makePaintMat(), 'right');
+
+    // Detachable Trunk Lid & Rear GT Wing Spoiler
+    addPart(1.56, 0.12, 1.08, 8, 2, 7, 0, 0.86, 1.66, makePaintMat(), 'rear', -0.04, 0.56, 20);
+    addPart(1.78, 0.07, 0.26, 6, 1, 2, 0, 1.12, 2.08, trimMat, 'rear', 0.12, 0.34, 8);
+    // Wing pylons
+    for (const sx of [-0.52, 0.52]) {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.16), trimMat);
+      pylon.position.set(sx, 0.98, 2.06);
+      root.add(pylon);
+    }
+
+    // Roof Skin
+    addPart(1.56, 0.09, 1.56, 7, 2, 8, 0, 1.26, 0.18, makePaintMat(), 'roof');
+
+    // Detachable Front & Rear Bumpers + Grille
+    addPart(1.94, 0.32, 0.28, 8, 3, 2, 0, 0.3, -2.26, trimMat, 'front', 0, 0.38, 18);
+    addPart(1.94, 0.32, 0.28, 8, 3, 2, 0, 0.32, 2.28, trimMat, 'rear', 0, 0.42, 18);
+    addPart(1.02, 0.24, 0.12, 6, 2, 1, 0, 0.58, -2.18, trimMat, 'front', 0, 0.45, 8);
+
+    // Windshield & Rear Window Glass
+    const wsGeo = new THREE.BoxGeometry(1.44, 0.54, 0.06, 4, 4, 1);
+    this.windshieldMesh = new THREE.Mesh(wsGeo, this.intactGlassMat);
+    this.windshieldMesh.position.set(0, 0.98, -0.58);
+    this.windshieldMesh.rotation.x = -0.62;
+    root.add(this.windshieldMesh);
+
+    const rearGlass = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.5, 0.06), this.intactGlassMat);
+    rearGlass.position.set(0, 0.98, 0.96);
+    rearGlass.rotation.x = 0.56;
+    root.add(rearGlass);
+
+    // Left & Right Headlight Lenses (individually breakable!)
+    for (const sx of [-0.68, 0.68]) {
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xfff3c4,
+        emissiveIntensity: 1.5,
+        roughness: 0.1,
+      });
+      this.headlightLensMats.push(lensMat);
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.15, 0.12), lensMat);
+      hl.position.set(sx, 0.58, -2.18);
+      root.add(hl);
+    }
+
+    // Tail & Reverse Lights
+    this.addTailLights(root, 0.62, 2.22, 0.68);
+
+    // 4 Procedural Wheels with Glowing Brake Discs
+    for (let i = 0; i < 4; i++) {
+      const wg = createProceduralWheel(this.spec.wheelRadius, this.spec.wheelWidth, false, this.brakeDiscMats);
+      this.scene.add(wg);
+      this.wheelGroups.push(wg);
+    }
   }
 
   buildProceduralCar(style) {
@@ -455,6 +972,11 @@ export class DeformableVehicle {
     this.detachableParts = [];
     this.brakeLights = [];
     this.reverseLights = [];
+    this.brakeDiscMats = [];
+    this.headlightLensMats = [];
+    this.hoodMesh = null;
+    this.doorMeshes = { left: null, right: null };
+    this.engineFanMesh = null;
 
     for (const wg of this.wheelGroups) {
       this.scene.remove(wg);
@@ -470,15 +992,16 @@ export class DeformableVehicle {
     const isSedan = style === 'sedan';
     const isGT = style === 'ferrari';
 
-    const paintMat = new THREE.MeshPhysicalMaterial({
-      color: this.spec.bodyColor,
-      map: isSedan ? createCrashTestDecalTexture('#e68a00') : null,
-      metalness: isGT ? 0.45 : 0.28,
-      roughness: isGT ? 0.22 : 0.3,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.14,
-      envMapIntensity: 0.75,
-    });
+    const makePaintMat = () =>
+      new THREE.MeshPhysicalMaterial({
+        color: this.spec.bodyColor,
+        map: isSedan ? createCrashTestDecalTexture('#e68a00') : null,
+        metalness: isGT ? 0.45 : 0.28,
+        roughness: isGT ? 0.22 : 0.3,
+        clearcoat: 0.72,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 0.75,
+      });
     const trimMat = new THREE.MeshStandardMaterial({
       color: this.spec.accentColor,
       roughness: 0.55,
@@ -491,7 +1014,6 @@ export class DeformableVehicle {
       metalness: 0.85,
       envMapIntensity: 0.85,
     });
-    // Crisp dark tinted automotive glass (no transmission pass that creates a milky white film!)
     this.intactGlassMat = new THREE.MeshStandardMaterial({
       color: 0x0b1220,
       metalness: 0.85,
@@ -507,7 +1029,6 @@ export class DeformableVehicle {
       roughness: 0.45,
     });
 
-    // Helper for high-subdivision deformable panels
     const addPanel = (w, h, d, sx, sy, sz, x, y, z, mat, zone, rx = 0, detachable = false) => {
       const geo = new THREE.BoxGeometry(w, h, d, sx, sy, sz);
       const mesh = new THREE.Mesh(geo, mat);
@@ -516,7 +1037,7 @@ export class DeformableVehicle {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       root.add(mesh);
-      this.registerDeformable(mesh, zone, isGT ? 0.35 : 0.48);
+      this.registerDeformable(mesh, zone, isGT ? 0.36 : 0.48);
       if (detachable) {
         this.detachableParts.push({
           mesh,
@@ -537,87 +1058,94 @@ export class DeformableVehicle {
     const bodyH = isOffroad ? 0.72 : (isGT ? 0.52 : 0.62);
     const bodyL = isOffroad ? 4.4 : 4.25;
 
-    // Main lower unibody tub (high vertex density for realistic crumpling!)
-    addPanel(bodyW, bodyH, bodyL * 0.58, 8, 5, 10, 0, bodyH * 0.55, 0.1, paintMat, 'side');
+    // Under-hood engine block so popping the hood reveals engine hardware on sedan/offroad too!
+    const subEngine = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.42, 0.78),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.8 })
+    );
+    subEngine.position.set(0, 0.48, -1.38);
+    root.add(subEngine);
 
-    // Front hood / engine bay (heavily subdivided for BeamNG accordion crumple)
+    addPanel(bodyW, bodyH, bodyL * 0.58, 8, 5, 10, 0, bodyH * 0.55, 0.1, makePaintMat(), 'side');
+
     const hoodY = isOffroad ? 0.96 : (isGT ? 0.62 : 0.78);
     const hoodL = isGT ? 1.45 : 1.38;
-    addPanel(bodyW * 0.96, 0.24, hoodL, 8, 3, 10, 0, hoodY, -1.42, paintMat, 'front', isGT ? 0.14 : 0.05, true);
+    this.hoodMesh = addPanel(
+      bodyW * 0.96,
+      0.24,
+      hoodL,
+      8,
+      3,
+      10,
+      0,
+      hoodY,
+      -1.42,
+      makePaintMat(),
+      'front',
+      isGT ? 0.14 : 0.05,
+      true
+    );
 
-    // Front fenders left & right
-    addPanel(0.32, bodyH * 0.9, 1.45, 3, 4, 8, -bodyW * 0.43, bodyH * 0.52, -1.4, paintMat, 'left');
-    addPanel(0.32, bodyH * 0.9, 1.45, 3, 4, 8, bodyW * 0.43, bodyH * 0.52, -1.4, paintMat, 'right');
+    addPanel(0.32, bodyH * 0.9, 1.45, 3, 4, 8, -bodyW * 0.43, bodyH * 0.52, -1.4, makePaintMat(), 'left');
+    addPanel(0.32, bodyH * 0.9, 1.45, 3, 4, 8, bodyW * 0.43, bodyH * 0.52, -1.4, makePaintMat(), 'right');
 
-    // Rear trunk / bed
     if (isOffroad) {
-      // Pickup truck bed rails & tailgate
-      addPanel(0.2, 0.62, 1.55, 2, 4, 8, -bodyW * 0.44, 0.92, 1.45, paintMat, 'left');
-      addPanel(0.2, 0.62, 1.55, 2, 4, 8, bodyW * 0.44, 0.92, 1.45, paintMat, 'right');
-      addPanel(bodyW * 0.92, 0.56, 0.16, 6, 4, 2, 0, 0.88, 2.2, paintMat, 'rear', 0, true);
+      addPanel(0.2, 0.62, 1.55, 2, 4, 8, -bodyW * 0.44, 0.92, 1.45, makePaintMat(), 'left');
+      addPanel(0.2, 0.62, 1.55, 2, 4, 8, bodyW * 0.44, 0.92, 1.45, makePaintMat(), 'right');
+      addPanel(bodyW * 0.92, 0.56, 0.16, 6, 4, 2, 0, 0.88, 2.2, makePaintMat(), 'rear', 0, true);
     } else {
-      addPanel(bodyW * 0.96, bodyH * 0.88, 1.15, 8, 4, 8, 0, bodyH * 0.56, 1.62, paintMat, 'rear');
+      addPanel(bodyW * 0.96, bodyH * 0.88, 1.15, 8, 4, 8, 0, bodyH * 0.56, 1.62, makePaintMat(), 'rear');
     }
 
-    // Cabin roof & pillars
     const cabinW = bodyW * 0.84;
     const cabinH = isOffroad ? 0.72 : (isGT ? 0.46 : 0.58);
     const cabinL = isOffroad ? 1.65 : (isGT ? 1.55 : 1.95);
     const cabinZ = isOffroad ? -0.05 : 0.18;
     const cabinY = bodyH + cabinH * 0.52;
-    addPanel(cabinW, cabinH, cabinL, 6, 4, 8, 0, cabinY, cabinZ, paintMat, 'roof');
+    addPanel(cabinW, cabinH, cabinL, 6, 4, 8, 0, cabinY, cabinZ, makePaintMat(), 'roof');
 
-    // Windshield glass
     const wsGeo = new THREE.BoxGeometry(cabinW * 0.92, cabinH * 0.88, 0.08, 4, 4, 1);
     this.windshieldMesh = new THREE.Mesh(wsGeo, this.intactGlassMat);
     this.windshieldMesh.position.set(0, cabinY - 0.02, cabinZ - cabinL * 0.51);
     this.windshieldMesh.rotation.x = isOffroad ? -0.34 : (isGT ? -0.82 : -0.52);
     root.add(this.windshieldMesh);
 
-    // Side & rear windows
     const sideGlassGeo = new THREE.BoxGeometry(cabinW + 0.04, cabinH * 0.66, cabinL * 0.76);
     const sideGlass = new THREE.Mesh(sideGlassGeo, this.intactGlassMat);
     sideGlass.position.set(0, cabinY + 0.02, cabinZ);
     root.add(sideGlass);
 
-    // Detachable Front Bumper / Bullbar
     const fBumperZ = isOffroad ? -2.3 : -2.22;
     addPanel(bodyW * 1.02, isOffroad ? 0.34 : 0.3, 0.28, 8, 2, 2, 0, 0.28, fBumperZ, trimMat, 'front', 0, true);
-
-    // Detachable Rear Bumper
     addPanel(bodyW * 1.02, 0.3, 0.26, 8, 2, 2, 0, 0.3, 2.26, trimMat, 'rear', 0, true);
 
-    // Radiator grille
     const grille = new THREE.Mesh(new THREE.BoxGeometry(bodyW * 0.56, 0.24, 0.12), trimMat);
     grille.position.set(0, 0.52, -2.18);
     root.add(grille);
 
-    // Offroad rollbar + roof LED light bar
     if (isOffroad) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(cabinW * 0.86, 0.12, 0.14), chromeMat);
       bar.position.set(0, cabinY + cabinH * 0.56, cabinZ - cabinL * 0.38);
       root.add(bar);
     }
 
-    // Headlights (warm xenon glow)
-    const headMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xfff3c4,
-      emissiveIntensity: 1.6,
-      roughness: 0.1,
-    });
     for (const sx of [-0.66, 0.66]) {
+      const headMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xfff3c4,
+        emissiveIntensity: 1.5,
+        roughness: 0.1,
+      });
+      this.headlightLensMats.push(headMat);
       const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.12), headMat);
       hl.position.set(sx, isOffroad ? 0.72 : 0.54, -2.17);
       root.add(hl);
     }
 
-    // Dynamic Brake Lights & Reverse Lights
     this.addTailLights(root, isOffroad ? 0.78 : 0.58, 2.21, 0.68);
 
-    // 4 Procedural Wheels
     for (let i = 0; i < 4; i++) {
-      const wg = createProceduralWheel(this.spec.wheelRadius, this.spec.wheelWidth, isOffroad);
+      const wg = createProceduralWheel(this.spec.wheelRadius, this.spec.wheelWidth, isOffroad, this.brakeDiscMats);
       this.scene.add(wg);
       this.wheelGroups.push(wg);
     }
@@ -628,7 +1156,7 @@ export class DeformableVehicle {
       const brakeMat = new THREE.MeshStandardMaterial({
         color: 0x7f1d1d,
         emissive: 0xff1111,
-        emissiveIntensity: 0.35,
+        emissiveIntensity: 0.45,
         roughness: 0.2,
       });
       const bl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.1), brakeMat);
@@ -662,7 +1190,6 @@ export class DeformableVehicle {
       FERRARI_GLB_URL,
       (gltf) => {
         this.cachedFerrariScene = gltf.scene;
-        // Only apply if user is still driving the Ferrari
         if (this.spec.id === 'ferrari') {
           this.applyFerrariScene(gltf.scene.clone(true));
         }
@@ -670,7 +1197,6 @@ export class DeformableVehicle {
       },
       undefined,
       () => {
-        // Fallback procedural GT stays active seamlessly if offline
         if (this.onStatusChange) this.onStatusChange('ready');
       }
     );
@@ -685,12 +1211,13 @@ export class DeformableVehicle {
     this.detachableParts = [];
     this.brakeLights = [];
     this.reverseLights = [];
+    this.brakeDiscMats = [];
+    this.headlightLensMats = [];
     for (const wg of this.wheelGroups) {
       this.scene.remove(wg);
     }
     this.wheelGroups = [];
 
-    // Realistic Rosso Corsa metallic clearcoat & dark tinted glass (zero white shell/film!)
     const bodyPaintMat = new THREE.MeshPhysicalMaterial({
       color: 0xc81018,
       metalness: 0.52,
@@ -749,18 +1276,30 @@ export class DeformableVehicle {
             }
           }
         });
+        // Add glowing brake rotor disc inside the real Ferrari wheel too!
+        const rotorMat = new THREE.MeshStandardMaterial({
+          color: 0x8b95a5,
+          emissive: 0xff2200,
+          emissiveIntensity: 0.0,
+          roughness: 0.32,
+          metalness: 0.88,
+        });
+        this.brakeDiscMats.push(rotorMat);
+        const rotorGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.06, 16);
+        rotorGeo.rotateZ(Math.PI / 2);
+        wrapper.add(new THREE.Mesh(rotorGeo, rotorMat));
+
         wrapper.add(wheelNode);
         this.scene.add(wrapper);
         extractedWheels.push(wrapper);
       } else {
-        const fallbackW = createProceduralWheel(this.spec.wheelRadius, this.spec.wheelWidth, false);
+        const fallbackW = createProceduralWheel(this.spec.wheelRadius, this.spec.wheelWidth, false, this.brakeDiscMats);
         this.scene.add(fallbackW);
         extractedWheels.push(fallbackW);
       }
     }
     this.wheelGroups = extractedWheels;
 
-    // Position the Ferrari chassis nicely relative to cannon-es chassis center
     ferrariRoot.position.set(0, -0.44, 0);
     ferrariRoot.traverse((child) => {
       if (!child.isMesh) return;
@@ -768,7 +1307,6 @@ export class DeformableVehicle {
       const matName = (child.material?.name || '').toLowerCase();
       const meshName = (child.name || '').toLowerCase();
 
-      // Hide any baked ground/shadow/ao helper plane inside GLB that could look like a white film around car
       if (meshName.includes('shadow') || matName.includes('shadow') || meshName.includes('plane')) {
         child.visible = false;
         return;
@@ -805,15 +1343,26 @@ export class DeformableVehicle {
         child.material.envMapIntensity = 0.6;
       }
 
-      // Make every Ferrari body mesh deformable in real time!
       this.registerDeformable(child, 'body', 0.42);
     });
 
-    // Attach dynamic emissive brake & reverse tail lamps at the Ferrari's rear
-    this.addTailLights(ferrariRoot, 0.72, 2.18, 0.64);
+    // Attach emissive headlight lamps & tail lights on Ferrari
+    for (const sx of [-0.66, 0.66]) {
+      const hlMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xfff3c4,
+        emissiveIntensity: 1.5,
+      });
+      this.headlightLensMats.push(hlMat);
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.08), hlMat);
+      lamp.position.set(sx, 0.64, -2.04);
+      ferrariRoot.add(lamp);
+    }
 
+    this.addTailLights(ferrariRoot, 0.72, 2.18, 0.64);
     this.visualRoot = ferrariRoot;
     this.chassisGroup.add(ferrariRoot);
+    this.setHeadlightsEnabled(this.headlightsEnabled, this.isNightMode);
   }
 
   setSuspensionTuning(stiffnessScale, heightOffset) {
@@ -829,31 +1378,56 @@ export class DeformableVehicle {
 
   setLights(braking, reversing) {
     for (const m of this.brakeLights) {
-      m.emissiveIntensity = braking ? 3.2 : 0.35;
+      m.emissiveIntensity = braking ? 3.5 : (this.isNightMode ? 0.95 : 0.35);
     }
     for (const m of this.reverseLights) {
-      m.emissiveIntensity = reversing ? 2.6 : 0.0;
+      m.emissiveIntensity = reversing ? 2.8 : 0.0;
     }
   }
 
   handleCollision(event) {
     const now = performance.now();
-    if (now - this.lastImpactTime < 55) return;
+    if (now - this.lastImpactTime < 60) return;
 
     const contact = event.contact;
     const impactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
-    if (impactSpeed < 3.6) return;
+    if (impactSpeed < 3.0) return;
+
+    // REALISTIC MASS-WEIGHTED IMPACT ENERGY:
+    // Hitting a lightweight barrel (24 kg) or wooden crate (42 kg) will NOT break the engine!
+    const otherBody = contact.bi === this.chassisBody ? contact.bj : contact.bi;
+    const otherMass = otherBody ? otherBody.mass : 0;
+    const massFactor =
+      otherMass <= 0
+        ? 1.0 // Static concrete/brick wall, hangar, guardrail, pillar, terrain
+        : Math.min(1.0, otherMass / (otherMass + this.spec.mass * 0.48));
+
+    const effectiveSpeed = impactSpeed * massFactor;
+    if (effectiveSpeed < 2.4) {
+      // Lightweight prop hit (e.g. barrel): tiny metallic thud & sparks only, NO engine/body break!
+      if (impactSpeed > 7.0 && this.onCollideCallback) {
+        this.lastImpactTime = now;
+        const pt = new THREE.Vector3(
+          this.chassisBody.position.x + (contact.bi === this.chassisBody ? contact.ri.x : contact.rj.x),
+          this.chassisBody.position.y + (contact.bi === this.chassisBody ? contact.ri.y : contact.rj.y),
+          this.chassisBody.position.z + (contact.bi === this.chassisBody ? contact.ri.z : contact.rj.z)
+        );
+        this.onCollideCallback(pt, 0.12, impactSpeed);
+      }
+      return;
+    }
 
     this.lastImpactTime = now;
 
-    // World contact point on chassis
     const worldPt = new THREE.Vector3();
+    const worldNormal = new THREE.Vector3(contact.ni.x, contact.ni.y, contact.ni.z);
     if (contact.bi === this.chassisBody) {
       worldPt.set(
         this.chassisBody.position.x + contact.ri.x,
         this.chassisBody.position.y + contact.ri.y,
         this.chassisBody.position.z + contact.ri.z
       );
+      worldNormal.negate();
     } else {
       worldPt.set(
         this.chassisBody.position.x + contact.rj.x,
@@ -862,32 +1436,54 @@ export class DeformableVehicle {
       );
     }
 
-    const strength = Math.min(1.0, (impactSpeed - 3.0) / 24.0);
-    this.deformAtWorldPoint(worldPt, strength);
+    const strength = Math.min(1.0, (effectiveSpeed - 2.2) / 24.0);
+    this.deformAtWorldPoint(worldPt, worldNormal, strength, effectiveSpeed);
 
     if (this.onCollideCallback) {
-      this.onCollideCallback(worldPt, strength, impactSpeed);
+      this.onCollideCallback(worldPt, strength, effectiveSpeed);
     }
   }
 
-  deformAtWorldPoint(worldPoint, strength) {
+  deformAtWorldPoint(worldPoint, worldNormal, strength, effectiveSpeed) {
     if (!this.chassisGroup) return;
     this.chassisGroup.updateMatrixWorld(true);
 
-    // Convert impact point to chassis local space
     const localImpact = this.chassisGroup.worldToLocal(worldPoint.clone());
 
-    // Classify damaged zone
+    // Progressive zone damage
     const addDmg = strength * 0.42;
     if (localImpact.z < -0.95) {
       this.damage.front = Math.min(1, this.damage.front + addDmg * 1.15);
-      this.damage.engine = Math.min(1, this.damage.engine + addDmg * 0.95);
+      // Engine & radiator only take damage from genuinely solid impacts (effectiveSpeed >= 6.5 m/s)
+      if (effectiveSpeed >= 6.5) {
+        const engHit = Math.min(0.45, ((effectiveSpeed - 6.0) / 26.0) * 0.65);
+        this.damage.engine = Math.min(1, this.damage.engine + engHit);
+        this.damage.radiator = Math.min(1, this.damage.radiator + engHit * 1.15);
+        if (effectiveSpeed > 13.0) {
+          this.damage.gearbox = Math.min(1, this.damage.gearbox + engHit * 0.75);
+        }
+      }
+      // Shatter left/right headlight individually on front corner impacts
+      if (strength > 0.3) {
+        if (localImpact.x <= 0.15) this.headlightsBroken[0] = true;
+        if (localImpact.x >= -0.15) this.headlightsBroken[1] = true;
+        this.setHeadlightsEnabled(this.headlightsEnabled, this.isNightMode);
+      }
     } else if (localImpact.z > 0.95) {
       this.damage.rear = Math.min(1, this.damage.rear + addDmg * 1.1);
+      if (effectiveSpeed >= 12.0) {
+        this.damage.gearbox = Math.min(1, this.damage.gearbox + strength * 0.35);
+      }
     } else if (localImpact.x < -0.45) {
       this.damage.left = Math.min(1, this.damage.left + addDmg);
+      if (effectiveSpeed >= 11.0) {
+        this.damage.engine = Math.min(1, this.damage.engine + strength * 0.18);
+      }
     } else if (localImpact.x > 0.45) {
       this.damage.right = Math.min(1, this.damage.right + addDmg);
+      if (effectiveSpeed >= 11.0) {
+        this.damage.engine = Math.min(1, this.damage.engine + strength * 0.18);
+      }
     }
     if (localImpact.y > 0.55) {
       this.damage.roof = Math.min(1, this.damage.roof + addDmg * 1.1);
@@ -895,46 +1491,75 @@ export class DeformableVehicle {
 
     this.damage.total = Math.min(
       1,
-      (this.damage.front * 0.32 +
+      this.damage.front * 0.32 +
         this.damage.rear * 0.2 +
         this.damage.left * 0.18 +
         this.damage.right * 0.18 +
-        this.damage.roof * 0.12)
+        this.damage.roof * 0.12
     );
 
-    // Wheel & suspension bend when impact hits near a wheel corner
+    // Pop open / bend hood upward slightly when front takes moderate damage (revealing V8!)
+    if (this.hoodMesh && this.hoodMesh.parent === this.visualRoot && this.damage.front > 0.24) {
+      const pop = Math.min(0.42, (this.damage.front - 0.2) * 0.72);
+      this.hoodMesh.rotation.x = 0.08 - pop;
+    }
+
+    // Swing doors slightly ajar on side hits
+    if (this.doorMeshes.left && this.doorMeshes.left.parent === this.visualRoot && this.damage.left > 0.28) {
+      this.doorMeshes.left.rotation.y = Math.min(0.42, (this.damage.left - 0.25) * 0.7);
+    }
+    if (this.doorMeshes.right && this.doorMeshes.right.parent === this.visualRoot && this.damage.right > 0.28) {
+      this.doorMeshes.right.rotation.y = -Math.min(0.42, (this.damage.right - 0.25) * 0.7);
+    }
+
+    // Wheel camber bend, softened strut, and flat/blown tire on heavy corner hit
     for (let i = 0; i < 4; i++) {
       const [wx, wy, wz] = this.spec.wheelPositions[i];
       const distW = Math.hypot(localImpact.x - wx, localImpact.z - wz);
-      if (distW < 1.15 && strength > 0.25) {
+      if (distW < 1.2 && strength > 0.26) {
         const sign = wx < 0 ? 1 : -1;
         this.wheelCamberDamage[i] = Math.max(
-          -0.42,
-          Math.min(0.42, this.wheelCamberDamage[i] + sign * strength * 0.22)
+          -0.44,
+          Math.min(0.44, this.wheelCamberDamage[i] + sign * strength * 0.24)
         );
         if (i < 2) {
-          this.wheelBentSteer = Math.max(-0.16, Math.min(0.16, this.wheelBentSteer + sign * strength * 0.06));
+          this.wheelBentSteer = Math.max(-0.18, Math.min(0.18, this.wheelBentSteer + sign * strength * 0.07));
         }
-        // Soften damaged suspension spring
         if (this.vehicle && this.vehicle.wheelInfos[i]) {
           this.vehicle.wheelInfos[i].suspensionStiffness = Math.max(
-            10,
-            this.vehicle.wheelInfos[i].suspensionStiffness * (1 - strength * 0.18)
+            9,
+            this.vehicle.wheelInfos[i].suspensionStiffness * (1 - strength * 0.2)
           );
+        }
+        // Burst tire on severe wheel-corner impact
+        if (strength > 0.52 && !this.wheelBurst[i]) {
+          this.wheelBurst[i] = true;
+          if (this.vehicle && this.vehicle.wheelInfos[i]) {
+            this.vehicle.wheelInfos[i].radius = this.spec.wheelRadius * 0.82;
+          }
+          const wg = this.wheelGroups[i];
+          if (wg) {
+            const tireMesh = wg.getObjectByName('tire_rubber');
+            if (tireMesh) tireMesh.scale.set(1.08, 0.84, 0.84);
+          }
         }
       }
     }
 
     // Crack windshield when front/roof hit hard
-    if (this.windshieldMesh && (this.damage.front > 0.35 || this.damage.roof > 0.28)) {
+    if (this.windshieldMesh && (this.damage.front > 0.34 || this.damage.roof > 0.26)) {
       this.windshieldMesh.material = this.crackedGlassMat;
     }
 
-    // Deform 3D mesh vertices permanently in local mesh space!
-    const radius = 0.72 + strength * 0.75;
-    const maxPush = 0.14 + strength * 0.42;
+    // Directional real-time 3D mesh crumpling + paint scuff darkening!
+    const radius = 0.76 + strength * 0.82;
+    const maxPush = 0.16 + strength * 0.44;
     const tmpVert = new THREE.Vector3();
     const inward = new THREE.Vector3();
+    const localNormal = worldNormal
+      .clone()
+      .transformDirection(this.chassisGroup.matrixWorld.clone().invert())
+      .normalize();
 
     for (const entry of this.deformableMeshes) {
       const mesh = entry.mesh;
@@ -952,21 +1577,22 @@ export class DeformableVehicle {
         const d = tmpVert.distanceTo(meshImpact);
         if (d < radius) {
           const falloff = Math.pow(1 - d / radius, 2);
-          // Push vertex inward toward car center + organic metal crinkle
-          inward.set(-tmpVert.x * 0.65, -tmpVert.y * 0.35 + 0.08, -tmpVert.z * 0.75);
+          // Blend collision impact normal with inward structural collapse + organic metal fold ridges
+          inward
+            .set(-tmpVert.x * 0.5, -tmpVert.y * 0.25 + 0.06, -tmpVert.z * 0.55)
+            .addScaledVector(localNormal, 0.75);
           if (inward.lengthSq() < 0.001) inward.set(0, 0.3, 0.5);
           inward.normalize();
 
           const crinkle =
-            Math.sin(orig[ix] * 14.3 + orig[ix + 2] * 9.7) * 0.22 +
-            Math.cos(orig[ix + 1] * 17.1) * 0.14;
+            Math.sin(orig[ix] * 16.5 + orig[ix + 2] * 11.3) * 0.28 +
+            Math.cos(orig[ix + 1] * 19.2 - orig[ix] * 7.4) * 0.18;
           const push = falloff * maxPush * (1 + crinkle);
 
           let nx = arr[ix] + inward.x * push;
           let ny = arr[ix + 1] + inward.y * push;
           let nz = arr[ix + 2] + inward.z * push;
 
-          // Clamp maximum total vertex displacement so mesh never explodes inside-out
           const dx = nx - orig[ix];
           const dy = ny - orig[ix + 1];
           const dz = nz - orig[ix + 2];
@@ -988,14 +1614,24 @@ export class DeformableVehicle {
       if (modified) {
         posAttr.needsUpdate = true;
         mesh.geometry.computeVertexNormals();
+        entry.dents = Math.min(1, entry.dents + strength * 0.45);
+        // Subtle metallic scuffing & matte roughness on creased paint panels
+        if (entry.origColorHex !== null && mesh.material && mesh.material.color) {
+          const c = new THREE.Color(entry.origColorHex);
+          c.multiplyScalar(1 - entry.dents * 0.24);
+          mesh.material.color.copy(c);
+          if (mesh.material.roughness !== undefined) {
+            mesh.material.roughness = Math.min(0.85, 0.22 + entry.dents * 0.48);
+          }
+        }
       }
     }
 
-    // Detach bumpers / hood into flying Cannon rigid-body debris on severe impacts!
+    // Detach bumpers / hood / doors / fenders / spoiler into flying rigid-body debris!
     for (const part of this.detachableParts) {
       if (part.detached) continue;
       const zoneDmg = this.damage[part.zone] || 0;
-      if (zoneDmg >= part.threshold && strength > 0.32) {
+      if (zoneDmg >= part.threshold && strength > 0.28) {
         this.detachPart(part, strength);
       }
     }
@@ -1019,23 +1655,22 @@ export class DeformableVehicle {
     const body = new CANNON.Body({
       mass: part.mass,
       material: this.chassisMaterial,
-      linearDamping: 0.2,
-      angularDamping: 0.25,
+      linearDamping: 0.18,
+      angularDamping: 0.22,
     });
     body.addShape(new CANNON.Box(new CANNON.Vec3(w / 2, h / 2, d / 2)));
     body.position.set(worldPos.x, worldPos.y, worldPos.z);
     body.quaternion.set(worldQuat.x, worldQuat.y, worldQuat.z, worldQuat.w);
 
-    // Eject with chassis velocity + upward/outward scatter impulse
     body.velocity.set(
-      this.chassisBody.velocity.x * 0.7 + (Math.random() - 0.5) * 6 * strength,
-      Math.abs(this.chassisBody.velocity.y) + 2.8 + strength * 4.5,
-      this.chassisBody.velocity.z * 0.7 + (Math.random() - 0.5) * 6 * strength
+      this.chassisBody.velocity.x * 0.72 + (Math.random() - 0.5) * 6.5 * strength,
+      Math.abs(this.chassisBody.velocity.y) + 3.0 + strength * 4.8,
+      this.chassisBody.velocity.z * 0.72 + (Math.random() - 0.5) * 6.5 * strength
     );
     body.angularVelocity.set(
-      (Math.random() - 0.5) * 8,
-      (Math.random() - 0.5) * 8,
-      (Math.random() - 0.5) * 8
+      (Math.random() - 0.5) * 9,
+      (Math.random() - 0.5) * 9,
+      (Math.random() - 0.5) * 9
     );
 
     this.world.addBody(body);
@@ -1043,28 +1678,45 @@ export class DeformableVehicle {
   }
 
   repair(keepPosition = true) {
-    // Restore every deformed mesh vertex back to factory geometry!
     for (const entry of this.deformableMeshes) {
       const posAttr = entry.mesh.geometry.attributes.position;
       posAttr.array.set(entry.origPos);
       posAttr.needsUpdate = true;
       entry.mesh.geometry.computeVertexNormals();
+      entry.dents = 0;
+      if (entry.origColorHex !== null && entry.mesh.material && entry.mesh.material.color) {
+        entry.mesh.material.color.setHex(entry.origColorHex);
+        if (entry.mesh.material.roughness !== undefined) {
+          entry.mesh.material.roughness = 0.24;
+        }
+      }
     }
 
-    // Reattach any detached bumpers / hood
     for (const part of this.detachableParts) {
       if (part.detached) {
         this.scene.remove(part.mesh);
         part.origParent.add(part.mesh);
-        part.mesh.position.copy(part.origPos);
-        part.mesh.quaternion.copy(part.origQuat);
         part.detached = false;
       }
+      part.mesh.position.copy(part.origPos);
+      part.mesh.quaternion.copy(part.origQuat);
     }
     for (const d of this.detachedDebris) {
       this.world.removeBody(d.body);
     }
     this.detachedDebris = [];
+
+    // Restore blown tires & radii
+    for (let i = 0; i < 4; i++) {
+      if (this.vehicle && this.vehicle.wheelInfos[i]) {
+        this.vehicle.wheelInfos[i].radius = this.spec.wheelRadius;
+      }
+      const wg = this.wheelGroups[i];
+      if (wg) {
+        const tireMesh = wg.getObjectByName('tire_rubber');
+        if (tireMesh) tireMesh.scale.set(1, 1, 1);
+      }
+    }
 
     if (this.windshieldMesh && this.intactGlassMat) {
       this.windshieldMesh.material = this.intactGlassMat;
@@ -1072,9 +1724,10 @@ export class DeformableVehicle {
 
     this.resetDamageState();
     this.setSuspensionTuning(this.stiffnessScale, this.heightOffset);
+    this.setBrakeHeat(0);
+    this.setHeadlightsEnabled(this.headlightsEnabled, this.isNightMode);
 
     if (keepPosition && this.chassisBody) {
-      // Lift slightly upright so flipped/crushed car recovers cleanly
       const e = new THREE.Euler().setFromQuaternion(
         new THREE.Quaternion(
           this.chassisBody.quaternion.x,
@@ -1088,56 +1741,115 @@ export class DeformableVehicle {
       this.chassisBody.quaternion.setFromEuler(0, e.y, 0);
       this.chassisBody.velocity.set(0, 0, 0);
       this.chassisBody.angularVelocity.set(0, 0, 0);
+      this.chassisBody.interpolatedPosition.copy(this.chassisBody.position);
+      this.chassisBody.interpolatedQuaternion.copy(this.chassisBody.quaternion);
     }
   }
 
   syncVisuals() {
     if (!this.chassisBody || !this.chassisGroup || !this.vehicle) return;
 
-    this.chassisGroup.position.copy(this.chassisBody.position);
-    this.chassisGroup.quaternion.copy(this.chassisBody.quaternion);
+    // Use Cannon-es interpolated chassis transform to eliminate all high-speed visual jitter!
+    const ip = this.chassisBody.interpolatedPosition;
+    const iq = this.chassisBody.interpolatedQuaternion;
+    this.chassisGroup.position.set(ip.x, ip.y, ip.z);
+    this.chassisGroup.quaternion.set(iq.x, iq.y, iq.z, iq.w);
 
     const chassisPos = this.chassisGroup.position;
     const chassisQuat = this.chassisGroup.quaternion;
     const wheelQuat = new THREE.Quaternion();
     const camberQuat = new THREE.Quaternion();
     const zAxis = new THREE.Vector3(0, 0, 1);
+    const interpDelta = new THREE.Vector3(
+      ip.x - this.chassisBody.position.x,
+      ip.y - this.chassisBody.position.y,
+      ip.z - this.chassisBody.position.z
+    );
+
+    const alignBetween = (mesh, a, b) => {
+      const mid = a.clone().add(b).multiplyScalar(0.5);
+      const len = Math.max(0.08, a.distanceTo(b));
+      mesh.position.copy(mid);
+      mesh.scale.set(1, len, 1);
+      mesh.lookAt(b);
+      mesh.rotateX(Math.PI / 2);
+    };
 
     for (let i = 0; i < this.vehicle.wheelInfos.length; i++) {
       this.vehicle.updateWheelTransform(i);
       const t = this.vehicle.wheelInfos[i].worldTransform;
+      const wxPos = t.position.x + interpDelta.x;
+      const wyPos = t.position.y + interpDelta.y;
+      const wzPos = t.position.z + interpDelta.z;
+
       const wg = this.wheelGroups[i];
       if (wg) {
-        wg.position.set(t.position.x, t.position.y, t.position.z);
+        wg.position.set(wxPos, wyPos, wzPos);
         wheelQuat.set(t.quaternion.x, t.quaternion.y, t.quaternion.z, t.quaternion.w);
-        if (Math.abs(this.wheelCamberDamage[i]) > 0.005) {
-          camberQuat.setFromAxisAngle(zAxis, this.wheelCamberDamage[i]);
+        const wobble = this.wheelBurst[i] ? Math.sin(performance.now() * 0.025 + i) * 0.14 : 0;
+        const totalCamber = this.wheelCamberDamage[i] + wobble;
+        if (Math.abs(totalCamber) > 0.005) {
+          camberQuat.setFromAxisAngle(zAxis, totalCamber);
           wheelQuat.multiply(camberQuat);
         }
         wg.quaternion.copy(wheelQuat);
       }
 
-      // Sync visible suspension coilover strut between chassis mount and wheel hub
-      const strut = this.strutMeshes[i];
-      if (strut) {
+      // Sync realistic 3D helical coil spring, shock damper, chrome piston rod, A-arms & brake caliper!
+      const rig = this.suspensionRigs[i];
+      if (rig) {
         const [wx, wy, wz] = this.spec.wheelPositions[i];
-        const mountWorld = new THREE.Vector3(wx * 0.85, wy + 0.16, wz)
+        const sideSign = wx < 0 ? -1 : 1;
+
+        const topMount = new THREE.Vector3(wx * 0.8, wy + 0.24, wz)
           .applyQuaternion(chassisQuat)
           .add(chassisPos);
-        const hubWorld = new THREE.Vector3(t.position.x, t.position.y, t.position.z);
-        const mid = mountWorld.clone().add(hubWorld).multiplyScalar(0.5);
-        const len = Math.max(0.18, mountWorld.distanceTo(hubWorld));
-        strut.position.copy(mid);
-        strut.scale.set(1, len, 1);
-        strut.lookAt(hubWorld);
-        strut.rotateX(Math.PI / 2);
+        const hubWorld = new THREE.Vector3(wxPos, wyPos, wzPos);
+        const knuckleIn = new THREE.Vector3(wx - sideSign * 0.14, wy, wz)
+          .applyQuaternion(chassisQuat)
+          .add(chassisPos);
+        // Blend hub height into knuckle
+        const knuckleWorld = hubWorld.clone().add(
+          new THREE.Vector3(-sideSign * 0.13, 0.04, 0).applyQuaternion(chassisQuat)
+        );
+
+        // 1. Compressing helical coilover spring between top tower & knuckle
+        alignBetween(rig.coil, topMount, knuckleWorld);
+
+        // 2. Telescoping shock damper body (lower half) + chrome piston rod (upper half)
+        const midStrut = topMount.clone().lerp(knuckleWorld, 0.55);
+        alignBetween(rig.upperPiston, topMount, midStrut);
+        alignBetween(rig.lowerDamper, midStrut, knuckleWorld);
+
+        // 3. Lower & upper tubular A-arm wishbone links from chassis subframe to wheel knuckle
+        const lowerSubframe = new THREE.Vector3(sideSign * 0.34, wy - 0.12, wz)
+          .applyQuaternion(chassisQuat)
+          .add(chassisPos);
+        const upperSubframe = new THREE.Vector3(sideSign * 0.42, wy + 0.1, wz)
+          .applyQuaternion(chassisQuat)
+          .add(chassisPos);
+        const lowerKnuckle = hubWorld.clone().add(
+          new THREE.Vector3(-sideSign * 0.1, -0.09, 0).applyQuaternion(chassisQuat)
+        );
+        const upperKnuckle = hubWorld.clone().add(
+          new THREE.Vector3(-sideSign * 0.1, 0.1, 0).applyQuaternion(chassisQuat)
+        );
+        alignBetween(rig.lowerArm, lowerSubframe, lowerKnuckle);
+        alignBetween(rig.upperArm, upperSubframe, upperKnuckle);
+
+        // 4. Red brake caliper hovering cleanly over the brake rotor
+        if (rig.caliper) {
+          const calOffset = new THREE.Vector3(-sideSign * 0.04, 0.08, -0.14).applyQuaternion(chassisQuat);
+          rig.caliper.position.copy(hubWorld).add(calOffset);
+          rig.caliper.quaternion.copy(chassisQuat);
+        }
       }
     }
 
-    // Sync detached debris meshes
+    // Sync detached flying debris meshes
     for (const d of this.detachedDebris) {
-      d.mesh.position.copy(d.body.position);
-      d.mesh.quaternion.copy(d.body.quaternion);
+      d.mesh.position.copy(d.body.interpolatedPosition);
+      d.mesh.quaternion.copy(d.body.interpolatedQuaternion);
     }
   }
 

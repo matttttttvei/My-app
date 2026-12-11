@@ -4,35 +4,53 @@ import { MapBuilder } from './maps.js';
 import { DeformableVehicle } from './vehicles.js';
 import { VehicleAudio } from './audio.js';
 
-function createOutdoorReflectionEnv(renderer) {
-  // Realistic equirectangular sky-and-asphalt reflection map (eliminates white studio glare around cars!)
+function createOutdoorReflectionEnv(renderer, isNight = false) {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 256;
   const ctx = c.getContext('2d');
 
-  // Upper hemisphere: crisp azure sky -> warm horizon
   const skyGrad = ctx.createLinearGradient(0, 0, 0, 128);
-  skyGrad.addColorStop(0.0, '#1e4e8c');
-  skyGrad.addColorStop(0.55, '#4c88c4');
-  skyGrad.addColorStop(0.92, '#a8c9e4');
-  skyGrad.addColorStop(1.0, '#e6cfa8');
+  if (isNight) {
+    skyGrad.addColorStop(0.0, '#040914');
+    skyGrad.addColorStop(0.55, '#0b1830');
+    skyGrad.addColorStop(0.92, '#16294a');
+    skyGrad.addColorStop(1.0, '#1c2b42');
+  } else {
+    skyGrad.addColorStop(0.0, '#1e4e8c');
+    skyGrad.addColorStop(0.55, '#4c88c4');
+    skyGrad.addColorStop(0.92, '#a8c9e4');
+    skyGrad.addColorStop(1.0, '#e6cfa8');
+  }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, 512, 128);
 
-  // Subtle warm sun reflection spot
-  const sunGrad = ctx.createRadialGradient(340, 68, 4, 340, 68, 48);
-  sunGrad.addColorStop(0.0, 'rgba(255, 248, 224, 0.95)');
-  sunGrad.addColorStop(0.35, 'rgba(255, 220, 160, 0.45)');
-  sunGrad.addColorStop(1.0, 'rgba(255, 220, 160, 0.0)');
-  ctx.fillStyle = sunGrad;
-  ctx.fillRect(280, 10, 120, 118);
+  if (isNight) {
+    const moonGrad = ctx.createRadialGradient(340, 56, 2, 340, 56, 36);
+    moonGrad.addColorStop(0.0, 'rgba(220, 238, 255, 0.85)');
+    moonGrad.addColorStop(0.4, 'rgba(130, 175, 235, 0.3)');
+    moonGrad.addColorStop(1.0, 'rgba(130, 175, 235, 0.0)');
+    ctx.fillStyle = moonGrad;
+    ctx.fillRect(290, 10, 100, 100);
+  } else {
+    const sunGrad = ctx.createRadialGradient(340, 68, 4, 340, 68, 48);
+    sunGrad.addColorStop(0.0, 'rgba(255, 248, 224, 0.95)');
+    sunGrad.addColorStop(0.35, 'rgba(255, 220, 160, 0.45)');
+    sunGrad.addColorStop(1.0, 'rgba(255, 220, 160, 0.0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(280, 10, 120, 118);
+  }
 
-  // Lower hemisphere: dark grounded asphalt & hills reflection (gives car sides realistic contrast!)
   const gndGrad = ctx.createLinearGradient(0, 128, 0, 256);
-  gndGrad.addColorStop(0.0, '#3a424d');
-  gndGrad.addColorStop(0.3, '#232830');
-  gndGrad.addColorStop(1.0, '#14171c');
+  if (isNight) {
+    gndGrad.addColorStop(0.0, '#101520');
+    gndGrad.addColorStop(0.4, '#080b12');
+    gndGrad.addColorStop(1.0, '#04060a');
+  } else {
+    gndGrad.addColorStop(0.0, '#3a424d');
+    gndGrad.addColorStop(0.3, '#232830');
+    gndGrad.addColorStop(1.0, '#14171c');
+  }
   ctx.fillStyle = gndGrad;
   ctx.fillRect(0, 128, 512, 128);
 
@@ -59,17 +77,23 @@ class CrashDriveEngine {
       handbrake: false,
     };
 
-    this.gearMode = 'D';   // 'P', 'R', 'N', 'D'
-    this.autoGear = 1;     // 1..6 when in D
+    this.gearMode = 'D';
+    this.autoGear = 1;
     this.rpm = 850;
     this.speedKmh = 0;
     this.gForce = 0;
+    this.gLat = 0;
+    this.gLong = 0;
+    this.brakeTemp = 0; // 0..1 brake disc heat
+    this.smoothSteer = 0;
     this.prevVel = new THREE.Vector3();
 
-    this.currentVehicleId = 'ferrari';
+    this.currentVehicleId = 'modular';
     this.currentMapId = 'proving';
-    this.cameraMode = 'chase'; // 'chase', 'hood', 'wheel', 'orbit'
+    this.cameraMode = 'chase';
     this.slowMo = false;
+    this.isNightMode = false;
+    this.headlightsOn = true;
     this.modelStatus = 'loading';
 
     this.orbitYaw = 0.55;
@@ -78,11 +102,13 @@ class CrashDriveEngine {
     this.cameraShake = 0;
     this.camPosSmooth = new THREE.Vector3(0, 3.5, 14);
     this.camLookSmooth = new THREE.Vector3(0, 1, 0);
+    this.camInitialized = false;
 
     this.simTime = 0;
     this.lastFrameTime = performance.now();
     this.lastTelemetryPush = 0;
     this.shiftCooldown = 0;
+    this.sputterTimer = 0;
 
     this.particles = [];
     this.audio = new VehicleAudio();
@@ -104,13 +130,15 @@ class CrashDriveEngine {
       }
     );
 
-    this.spawnInfo = this.mapBuilder.build(this.currentMapId);
+    this.spawnInfo = this.mapBuilder.build(this.currentMapId, this.isNightMode);
     this.car.spawn(
       this.currentVehicleId,
       this.spawnInfo.spawnPos,
       this.spawnInfo.spawnYaw,
       (pt, strength, speed) => this.onCarImpact(pt, strength, speed)
     );
+    this.car.setHeadlightsEnabled(this.headlightsOn, this.isNightMode);
+    this.snapCameraToCar();
 
     this.exposeBridge();
     this.pushTelemetry(true);
@@ -121,7 +149,7 @@ class CrashDriveEngine {
     try {
       this.renderer = new THREE.WebGLRenderer({
         antialias: true,
-        powerPreference: 'default',
+        powerPreference: 'high-performance',
       });
     } catch (_) {
       this.renderer = new THREE.WebGLRenderer({
@@ -138,10 +166,10 @@ class CrashDriveEngine {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.92;
+    this.renderer.toneMappingExposure = 0.94;
     document.body.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.15, 1400);
+    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.15, 1450);
 
     const handleResize = () => {
       const rw = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 800);
@@ -170,7 +198,7 @@ class CrashDriveEngine {
 
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(this.wheelMat, this.groundMat, {
-        friction: 0.35,
+        friction: 0.36,
         restitution: 0.0,
         contactEquationStiffness: 1000,
       })
@@ -178,36 +206,34 @@ class CrashDriveEngine {
     this.world.addContactMaterial(
       new CANNON.ContactMaterial(this.chassisMat, this.groundMat, {
         friction: 0.35,
-        restitution: 0.14,
+        restitution: 0.12,
       })
     );
   }
 
   initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x4a82bc);
-    // Clear, crisp visibility — very gentle atmospheric haze only far beyond 210m (no white veil!)
-    this.scene.fog = new THREE.Fog(0x88b4da, 210, 820);
 
-    // Realistic outdoor sky/asphalt reflection map (eliminates white plastic film around car paint/glass)
     try {
-      this.scene.environment = createOutdoorReflectionEnv(this.renderer);
+      this.dayEnv = createOutdoorReflectionEnv(this.renderer, false);
+      this.nightEnv = createOutdoorReflectionEnv(this.renderer, true);
     } catch (_) {
-      // Fallback to direct lights only
+      this.dayEnv = null;
+      this.nightEnv = null;
     }
 
-    // Balanced natural afternoon sky + grounded shadow fill
-    const hemi = new THREE.HemisphereLight(0xaad4f5, 0x2d362a, 0.62);
-    this.scene.add(hemi);
+    // Balanced sky + ground hemisphere fill
+    this.hemiLight = new THREE.HemisphereLight(0xaad4f5, 0x2d362a, 0.62);
+    this.scene.add(this.hemiLight);
 
-    // Primary warm afternoon sunlight with crisp high-resolution shadow map
-    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 2.35);
-    this.sunLight.position.set(42, 48, 30);
+    // Primary angled sunlight (grazing angle emphasizes PBR normal-map light-illusion relief!)
+    this.sunLight = new THREE.DirectionalLight(0xfff1d6, 2.45);
+    this.sunLight.position.set(46, 38, 32);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 5;
-    this.sunLight.shadow.camera.far = 180;
-    const d = 48;
+    this.sunLight.shadow.camera.far = 190;
+    const d = 52;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
@@ -217,20 +243,70 @@ class CrashDriveEngine {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
-    // Subtle cool sky rim-fill from opposite side so shadowed car panels stay sculpted & readable
-    const rimLight = new THREE.DirectionalLight(0x8bb8e8, 0.45);
-    rimLight.position.set(-40, 26, -35);
-    this.scene.add(rimLight);
+    // Cool sky rim-fill for crisp panel sculpting & normal-map micro-contrast
+    this.rimLight = new THREE.DirectionalLight(0x8bb8e8, 0.45);
+    this.rimLight.position.set(-44, 24, -36);
+    this.scene.add(this.rimLight);
+
+    this.applyTimeOfDay(false);
+  }
+
+  applyTimeOfDay(isNight) {
+    this.isNightMode = !!isNight;
+    if (this.isNightMode) {
+      this.scene.background = new THREE.Color(0x050914);
+      this.scene.fog = new THREE.Fog(0x081022, 130, 580);
+      if (this.nightEnv) this.scene.environment = this.nightEnv;
+      this.hemiLight.color.setHex(0x284778);
+      this.hemiLight.groundColor.setHex(0x090c14);
+      this.hemiLight.intensity = 0.28;
+      this.sunLight.color.setHex(0x8eb8f0);
+      this.sunLight.intensity = 0.52;
+      this.rimLight.color.setHex(0x3a5a8c);
+      this.rimLight.intensity = 0.22;
+      this.renderer.toneMappingExposure = 1.08;
+    } else {
+      this.scene.background = new THREE.Color(0x4a82bc);
+      this.scene.fog = new THREE.Fog(0x88b4da, 220, 860);
+      if (this.dayEnv) this.scene.environment = this.dayEnv;
+      this.hemiLight.color.setHex(0xaad4f5);
+      this.hemiLight.groundColor.setHex(0x2d362a);
+      this.hemiLight.intensity = 0.62;
+      this.sunLight.color.setHex(0xfff1d6);
+      this.sunLight.intensity = 2.45;
+      this.rimLight.color.setHex(0x8bb8e8);
+      this.rimLight.intensity = 0.45;
+      this.renderer.toneMappingExposure = 0.94;
+    }
+
+    if (this.mapBuilder) {
+      this.mapBuilder.setNightMode(this.isNightMode);
+    }
+    if (this.car) {
+      this.car.setHeadlightsEnabled(this.headlightsOn, this.isNightMode);
+    }
   }
 
   initParticles() {
-    this.sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.22);
+    this.sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.24);
     this.sparkMat = new THREE.MeshBasicMaterial({ color: 0xffb703 });
+    this.glassGeo = new THREE.BoxGeometry(0.07, 0.07, 0.02);
+    this.glassShardMat = new THREE.MeshBasicMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.85,
+    });
     this.smokeGeo = new THREE.SphereGeometry(0.28, 7, 7);
     this.smokeMat = new THREE.MeshBasicMaterial({
       color: 0x6b7280,
       transparent: true,
       opacity: 0.45,
+      depthWrite: false,
+    });
+    this.steamMat = new THREE.MeshBasicMaterial({
+      color: 0xf1f5f9,
+      transparent: true,
+      opacity: 0.48,
       depthWrite: false,
     });
     this.tireSmokeMat = new THREE.MeshBasicMaterial({
@@ -243,7 +319,12 @@ class CrashDriveEngine {
 
   spawnSparks(worldPt, count, strength) {
     for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this.sparkGeo, this.sparkMat);
+      if (this.particles.length > 130) break;
+      const isGlass = strength > 0.45 && i % 4 === 0;
+      const mesh = new THREE.Mesh(
+        isGlass ? this.glassGeo : this.sparkGeo,
+        isGlass ? this.glassShardMat : this.sparkMat
+      );
       mesh.position.copy(worldPt);
       const vel = new THREE.Vector3(
         (Math.random() - 0.5) * (8 + strength * 12),
@@ -262,24 +343,32 @@ class CrashDriveEngine {
     }
   }
 
-  spawnSmoke(worldPt, isTire = false, dark = false) {
-    if (this.particles.length > 90) return;
-    const mat = isTire ? this.tireSmokeMat.clone() : this.smokeMat.clone();
-    if (dark) mat.color.setHex(0x27272a);
+  spawnSmoke(worldPt, style = 'engine') {
+    if (this.particles.length > 105) return;
+    let mat;
+    if (style === 'tire') {
+      mat = this.tireSmokeMat.clone();
+    } else if (style === 'steam') {
+      mat = this.steamMat.clone();
+    } else {
+      mat = this.smokeMat.clone();
+      if (style === 'black') mat.color.setHex(0x18181b);
+      if (style === 'brake') mat.color.setHex(0x9ca3af);
+    }
     const mesh = new THREE.Mesh(this.smokeGeo, mat);
     mesh.position.copy(worldPt);
-    mesh.scale.setScalar(isTire ? 0.65 : 0.75);
+    mesh.scale.setScalar(style === 'brake' ? 0.42 : style === 'tire' ? 0.65 : 0.72);
     this.scene.add(mesh);
     this.particles.push({
       mesh,
       vel: new THREE.Vector3(
         (Math.random() - 0.5) * 0.9,
-        isTire ? 0.7 : 1.9 + Math.random() * 1.1,
+        style === 'tire' || style === 'brake' ? 0.8 : 2.1 + Math.random() * 1.1,
         (Math.random() - 0.5) * 0.9
       ),
-      life: isTire ? 0.55 : 1.1,
-      maxLife: isTire ? 0.55 : 1.1,
-      gravity: -0.4,
+      life: style === 'tire' || style === 'brake' ? 0.5 : 1.05,
+      maxLife: style === 'tire' || style === 'brake' ? 0.5 : 1.05,
+      gravity: -0.45,
       isSmoke: true,
     });
   }
@@ -298,7 +387,7 @@ class CrashDriveEngine {
       p.mesh.position.addScaledVector(p.vel, dt);
       if (p.isSmoke) {
         const progress = 1 - p.life / p.maxLife;
-        p.mesh.scale.setScalar(0.7 + progress * 2.4);
+        p.mesh.scale.setScalar(0.65 + progress * 2.3);
         p.mesh.material.opacity = (1 - progress) * 0.42;
       } else {
         p.mesh.lookAt(p.mesh.position.clone().add(p.vel));
@@ -307,10 +396,18 @@ class CrashDriveEngine {
   }
 
   onCarImpact(worldPt, strength, impactSpeed) {
-    this.cameraShake = Math.min(1.0, this.cameraShake + strength * 0.85);
-    this.spawnSparks(worldPt, Math.floor(8 + strength * 18), strength);
+    this.cameraShake = Math.min(0.85, this.cameraShake + strength * 0.75);
+    this.spawnSparks(worldPt, Math.floor(6 + strength * 18), strength);
     this.audio.playImpact(strength);
     this.pushTelemetry(true);
+  }
+
+  getEngineStage() {
+    const e = this.car.damage.engine;
+    if (e >= 0.85) return 'CRIT'; // Отказ езды
+    if (e >= 0.55) return 'MID';  // Сильно снижена скорость и хуже управление
+    if (e >= 0.25) return 'MIN';  // Только ухудшается управление
+    return 'OK';
   }
 
   stepDrivetrain(dt) {
@@ -319,78 +416,138 @@ class CrashDriveEngine {
     const spec = this.car.spec;
     if (!vehicle || !body) return;
 
-    // Forward speed in car local frame (car faces -Z)
+    // Forward & lateral velocity in car local frame (car faces -Z)
+    const invQ = body.quaternion.inverse();
     const localVel = new CANNON.Vec3();
-    body.quaternion.inverse().vmult(body.velocity, localVel);
-    const forwardSpeedMs = -localVel.z; // positive when moving forward
+    invQ.vmult(body.velocity, localVel);
+    const forwardSpeedMs = -localVel.z;
     const lateralSpeedMs = Math.abs(localVel.x);
     this.speedKmh = Math.abs(forwardSpeedMs) * 3.6;
 
-    // Compute G-force acceleration
+    // Accurate 2D G-force vector in car local space (lateral & longitudinal)
     const curVel = new THREE.Vector3(body.velocity.x, body.velocity.y, body.velocity.z);
-    if (dt > 0.001) {
-      const accel = curVel.distanceTo(this.prevVel) / dt;
-      this.gForce = this.gForce * 0.78 + (accel / 9.81) * 0.22;
+    if (dt > 0.002) {
+      const worldAccel = new CANNON.Vec3(
+        (curVel.x - this.prevVel.x) / dt,
+        (curVel.y - this.prevVel.y) / dt,
+        (curVel.z - this.prevVel.z) / dt
+      );
+      const localAccel = new CANNON.Vec3();
+      invQ.vmult(worldAccel, localAccel);
+      const rawLatG = Math.max(-3.5, Math.min(3.5, -localAccel.x / 9.81));
+      const rawLongG = Math.max(-3.5, Math.min(3.5, localAccel.z / 9.81));
+      const rawMagG = Math.min(6.0, Math.hypot(localAccel.x, localAccel.y, localAccel.z) / 9.81);
+      const gAlpha = 1 - Math.exp(-10 * dt);
+      this.gLat += (rawLatG - this.gLat) * gAlpha;
+      this.gLong += (rawLongG - this.gLong) * gAlpha;
+      this.gForce += (rawMagG - this.gForce) * gAlpha;
     }
     this.prevVel.copy(curVel);
 
-    const engineHealth = Math.max(0, 1 - this.car.damage.engine);
-    const isWrecked = engineHealth < 0.08;
+    // 3-Tier Engine Damage System: OK / MIN / MID / CRIT
+    const engineStage = this.getEngineStage();
+    const isCrit = engineStage === 'CRIT';
+    const isMid = engineStage === 'MID';
+    const isMin = engineStage === 'MIN';
+
+    // Radiator leak gradually heats/damages engine when revving hard
+    if (this.car.damage.radiator > 0.45 && this.rpm > spec.maxRpm * 0.55 && !isCrit) {
+      this.car.damage.engine = Math.min(0.95, this.car.damage.engine + dt * 0.018);
+    }
+
     const { steer, gas, brake, handbrake } = this.controls;
 
-    // Speed-sensitive steering + damaged suspension pull
-    const speedFactor = Math.max(0.32, 1.0 - this.speedKmh / 240);
-    const cannonSteer = -steer * spec.maxSteer * speedFactor + this.car.wheelBentSteer;
+    // Brake disc thermal simulation (heating on hard braking + airflow cooling)
+    const brakingLoad = Math.max(brake, handbrake ? 0.85 : 0);
+    if (brakingLoad > 0.08 && this.speedKmh > 12) {
+      const heatRate = brakingLoad * (this.speedKmh / 145) * 0.42;
+      this.brakeTemp = Math.min(1.0, this.brakeTemp + heatRate * dt);
+    } else {
+      const coolRate = 0.065 + (this.speedKmh / 220) * 0.14;
+      this.brakeTemp = Math.max(0.0, this.brakeTemp - coolRate * dt);
+    }
+    this.car.setBrakeHeat(this.brakeTemp);
+
+    // Brake fade when discs overheat past 78%
+    const brakeFade = this.brakeTemp > 0.78 ? 1.0 - ((this.brakeTemp - 0.78) / 0.22) * 0.45 : 1.0;
+
+    // Steering response degraded in MIN and MID engine/steering tiers + blown tire pull
+    const steerResponsiveness = isMid ? 4.5 : isMin ? 7.0 : 14.0;
+    this.smoothSteer += (steer - this.smoothSteer) * (1 - Math.exp(-steerResponsiveness * dt));
+
+    let extraPull = this.car.wheelBentSteer;
+    if (isMin) {
+      extraPull += 0.055 + Math.sin(this.simTime * 5.2) * 0.025 * Math.min(1, this.speedKmh / 40);
+    } else if (isMid) {
+      extraPull += 0.115 + Math.sin(this.simTime * 8.5) * 0.048 * Math.min(1, this.speedKmh / 30);
+    }
+    // Blown tire pulls vehicle sharply to that side
+    if (this.car.wheelBurst[0] || this.car.wheelBurst[2]) extraPull += 0.09;
+    if (this.car.wheelBurst[1] || this.car.wheelBurst[3]) extraPull -= 0.09;
+
+    const speedFactor = Math.max(0.32, 1.0 - this.speedKmh / 245);
+    const cannonSteer = -this.smoothSteer * spec.maxSteer * speedFactor + extraPull;
     vehicle.setSteeringValue(cannonSteer, 0);
     vehicle.setSteeringValue(cannonSteer, 1);
 
     let engineForce = 0;
-    let brakeForce = brake * spec.maxBrakeForce;
-    let rearBrakeExtra = handbrake ? spec.maxBrakeForce * 1.45 : 0;
+    let brakeForce = brake * spec.maxBrakeForce * brakeFade;
+    let rearBrakeExtra = handbrake ? spec.maxBrakeForce * 1.45 * brakeFade : 0;
 
     const maxRpm = spec.maxRpm;
     const idleRpm = 850;
+    const hasGearboxSlip = this.car.damage.gearbox > 0.42;
 
     if (this.shiftCooldown > 0) this.shiftCooldown -= dt;
 
-    if (isWrecked) {
-      this.rpm = Math.max(0, this.rpm - 2200 * dt);
-      brakeForce = Math.max(brakeForce, 18);
+    // Power & top speed multipliers strictly following user's 3 tiers:
+    // MIN: only steering degrades (100% power & speed)
+    // MID: noticeably lower speed (~55%) & power (~58%) + worse steering + misfire
+    // CRIT: total drive failure (cannot drive)
+    const powerScale = isCrit ? 0 : isMid ? 0.56 : 1.0;
+    const speedLimitScale = isCrit ? 0 : isMid ? 0.54 : 1.0;
+
+    // Occasional engine misfire stutter in MID stage
+    let sputterMult = 1.0;
+    if (isMid && gas > 0.2) {
+      this.sputterTimer += dt;
+      if (Math.sin(this.sputterTimer * 13.5) > 0.68) {
+        sputterMult = 0.25;
+      }
+    }
+
+    if (isCrit) {
+      this.rpm = Math.max(0, this.rpm - 2600 * dt);
+      brakeForce = Math.max(brakeForce, 22);
     } else if (this.gearMode === 'P') {
-      // Park: mechanical lock on wheels, free engine revving
       brakeForce = spec.maxBrakeForce * 2.2;
       const targetRpm = idleRpm + gas * (maxRpm * 0.88 - idleRpm);
       this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 8);
     } else if (this.gearMode === 'N') {
-      // Neutral: free coasting & revving
       const targetRpm = idleRpm + gas * (maxRpm * 0.92 - idleRpm);
       this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 8);
     } else if (this.gearMode === 'R') {
-      // Reverse gear
       const revSpeed = Math.max(0, -forwardSpeedMs);
       const wheelRpm = revSpeed * 240 * 3.4;
       const targetRpm = Math.max(idleRpm + gas * 1600, Math.min(maxRpm, idleRpm + wheelRpm));
       this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 10);
 
-      // Automatic reverse creep when off brake + throttle acceleration
       const creep = brake < 0.05 && !handbrake && revSpeed < 2.2 ? 0.14 : 0;
       const effThrottle = Math.max(gas, creep);
-      if (revSpeed < 14.5) {
-        engineForce = -effThrottle * spec.maxEngineForce * 0.72 * (0.35 + engineHealth * 0.65);
+      if (revSpeed < 14.5 * speedLimitScale) {
+        engineForce = -effThrottle * spec.maxEngineForce * 0.72 * powerScale * sputterMult;
       }
-      // If rolling forward while in R and pressing gas, help brake first
       if (forwardSpeedMs > 1.0 && gas > 0.1) {
         brakeForce = Math.max(brakeForce, spec.maxBrakeForce * 0.65);
       }
     } else {
-      // 'D' — Realistic 6-Speed Automatic Transmission!
+      // 'D' — 6-Speed Automatic Transmission
       const fwdSpeed = Math.max(0, forwardSpeedMs);
       const ratio = AUTO_GEAR_RATIOS[this.autoGear - 1];
       const drivenRpm = idleRpm + fwdSpeed * 78 * ratio + gas * 750;
       const targetRpm = Math.min(maxRpm, Math.max(idleRpm, drivenRpm));
       this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * 11);
 
-      // Upshift / Downshift logic with kickdown
       const upshiftPoint = maxRpm * (gas > 0.75 ? 0.88 : 0.66);
       const downshiftPoint = maxRpm * (gas > 0.8 ? 0.48 : 0.31);
 
@@ -398,32 +555,34 @@ class CrashDriveEngine {
         if (this.rpm > upshiftPoint && this.autoGear < 6 && fwdSpeed > 3) {
           this.autoGear++;
           this.rpm *= 0.72;
-          this.shiftCooldown = 0.42;
+          this.shiftCooldown = hasGearboxSlip ? 0.85 : 0.42;
           this.audio.playGearShift();
         } else if ((this.rpm < downshiftPoint || fwdSpeed < 2.5) && this.autoGear > 1) {
           this.autoGear--;
           this.rpm = Math.min(maxRpm * 0.85, this.rpm * 1.28);
-          this.shiftCooldown = 0.35;
+          this.shiftCooldown = hasGearboxSlip ? 0.72 : 0.35;
           this.audio.playGearShift();
         }
       }
 
-      // Automatic idle creep forward when off brake (just like real АКПП!)
       const creep = brake < 0.05 && !handbrake && fwdSpeed < 2.5 ? 0.13 : 0;
       const effThrottle = Math.max(gas, creep);
 
-      // Torque curve multiplied by current gear ratio
       const gearMultiplier = 0.48 + (ratio / 3.65) * 0.72;
-      const maxTopSpeed = spec.id === 'ferrari' ? 68 : (spec.id === 'sedan' ? 52 : 44);
+      const baseTopSpeed =
+        spec.id === 'ferrari' ? 70 : spec.id === 'modular' ? 62 : spec.id === 'sedan' ? 52 : 45;
+      const maxTopSpeed = baseTopSpeed * speedLimitScale;
+
+      // Damaged gearbox briefly slips torque right after shifting
+      const slipCut = hasGearboxSlip && this.shiftCooldown > 0.35 ? 0.25 : 1.0;
+
       if (fwdSpeed < maxTopSpeed) {
-        engineForce = effThrottle * spec.maxEngineForce * gearMultiplier * (0.3 + engineHealth * 0.7);
+        engineForce = effThrottle * spec.maxEngineForce * gearMultiplier * powerScale * sputterMult * slipCut;
       }
 
-      // Gentle engine braking when coasting at speed
       if (gas < 0.04 && brake < 0.04 && fwdSpeed > 4.0) {
         brakeForce += 5.5;
       }
-      // If rolling backward in D and pressing gas, help catch the roll
       if (forwardSpeedMs < -1.0 && gas > 0.1) {
         brakeForce = Math.max(brakeForce, spec.maxBrakeForce * 0.65);
       }
@@ -441,21 +600,25 @@ class CrashDriveEngine {
       vehicle.applyEngineForce(engineForce, 3);
     }
 
-    // Apply brakes (front-biased service brake + rear handbrake lock)
+    // Apply service brakes + handbrake
     vehicle.setBrake(brakeForce * 1.15, 0);
     vehicle.setBrake(brakeForce * 1.15, 1);
     vehicle.setBrake(brakeForce * 0.85 + rearBrakeExtra, 2);
     vehicle.setBrake(brakeForce * 0.85 + rearBrakeExtra, 3);
 
-    // Reduce rear grip during handbrake for crisp BeamNG drifts
-    const rearSlip = handbrake ? spec.frictionSlip * 0.32 : spec.frictionSlip;
-    vehicle.wheelInfos[2].frictionSlip = rearSlip;
-    vehicle.wheelInfos[3].frictionSlip = rearSlip;
+    // Update wheel grip (handbrake drift + blown tire grip loss)
+    for (let i = 0; i < 4; i++) {
+      let grip = spec.frictionSlip;
+      if (i >= 2 && handbrake) grip *= 0.32;
+      if (this.car.wheelBurst[i]) grip *= 0.42;
+      vehicle.wheelInfos[i].frictionSlip = grip;
+    }
 
-    // Update 3D tail & reverse lights
+    // Update 3D tail/reverse lights & engine fan animation
     this.car.setLights(brake > 0.06 || handbrake, this.gearMode === 'R');
+    this.car.animateEngineParts(dt, isCrit ? 0 : this.rpm);
 
-    // Tire smoke & audio slip calculation
+    // Tire smoke & overheated brake smoke & flat tire sparks
     const slipScore =
       (handbrake && this.speedKmh > 18 ? 0.85 : 0) +
       Math.max(0, (lateralSpeedMs - 3.2) / 9.0) +
@@ -466,32 +629,87 @@ class CrashDriveEngine {
         const wi = vehicle.wheelInfos[idx];
         if (wi && wi.isInContact) {
           const p = wi.worldTransform.position;
-          this.spawnSmoke(new THREE.Vector3(p.x, p.y - spec.wheelRadius * 0.7, p.z), true, false);
+          this.spawnSmoke(new THREE.Vector3(p.x, p.y - spec.wheelRadius * 0.7, p.z), 'tire');
         }
       }
     }
 
-    // Engine damage smoke rising from hood
-    if (this.car.damage.engine > 0.42 && Math.random() < this.car.damage.engine * 0.45) {
-      const hoodWorld = new THREE.Vector3(0, 0.55, -1.55)
-        .applyQuaternion(this.car.chassisGroup.quaternion)
-        .add(this.car.chassisGroup.position);
-      this.spawnSmoke(hoodWorld, false, this.car.damage.engine > 0.75);
+    // Overheated brake disc smoke puffs
+    if (this.brakeTemp > 0.62 && Math.random() < (this.brakeTemp - 0.5) * 0.55) {
+      for (const idx of [0, 1]) {
+        const wi = vehicle.wheelInfos[idx];
+        if (wi) {
+          const p = wi.worldTransform.position;
+          this.spawnSmoke(new THREE.Vector3(p.x, p.y, p.z), 'brake');
+        }
+      }
     }
 
-    this.audio.updateEngine(this.rpm, maxRpm, gas, slipScore, isWrecked, spec.audioPitch);
+    // Blown tire scraping sparks at speed
+    if (this.speedKmh > 25) {
+      for (let i = 0; i < 4; i++) {
+        if (this.car.wheelBurst[i] && Math.random() < 0.28) {
+          const wi = vehicle.wheelInfos[i];
+          if (wi && wi.isInContact) {
+            const p = wi.worldTransform.position;
+            this.spawnSparks(new THREE.Vector3(p.x, p.y - spec.wheelRadius * 0.8, p.z), 2, 0.25);
+          }
+        }
+      }
+    }
+
+    // White radiator steam puffs from front grille
+    if (this.car.damage.radiator > 0.45 && Math.random() < 0.36) {
+      const radWorld = new THREE.Vector3(0, 0.35, -2.05)
+        .applyQuaternion(this.car.chassisGroup.quaternion)
+        .add(this.car.chassisGroup.position);
+      this.spawnSmoke(radWorld, 'steam');
+    }
+
+    // Engine smoke (gray in MID, thick black in CRIT)
+    if ((isMid || isCrit) && Math.random() < (isCrit ? 0.55 : 0.28)) {
+      const hoodWorld = new THREE.Vector3(0, 0.58, -1.45)
+        .applyQuaternion(this.car.chassisGroup.quaternion)
+        .add(this.car.chassisGroup.position);
+      this.spawnSmoke(hoodWorld, isCrit ? 'black' : 'engine');
+    }
+
+    this.audio.updateEngine(this.rpm, maxRpm, gas, slipScore, isCrit, spec.audioPitch);
   }
 
-  updateCamera(dt) {
+  snapCameraToCar() {
+    const cg = this.car?.chassisGroup;
+    if (!cg) return;
+    const carPos = cg.position;
+    const backDir = new THREE.Vector3(0, 0, 1).applyQuaternion(cg.quaternion);
+    backDir.y = 0;
+    if (backDir.lengthSq() < 0.01) backDir.set(0, 0, 1);
+    backDir.normalize();
+
+    this.camPosSmooth.copy(carPos).addScaledVector(backDir, 6.4);
+    this.camPosSmooth.y = carPos.y + 2.55;
+    this.camLookSmooth.copy(carPos).addScaledVector(backDir, -3.5);
+    this.camLookSmooth.y = carPos.y + 0.85;
+    this.camera.position.copy(this.camPosSmooth);
+    this.camera.lookAt(this.camLookSmooth);
+    this.camInitialized = true;
+  }
+
+  updateCamera(rawDt) {
     const cg = this.car.chassisGroup;
     if (!cg) return;
 
     const carPos = cg.position;
     const carQuat = cg.quaternion;
 
-    // Keep shadow light centered on vehicle for crisp shadows everywhere on map
-    this.sunLight.position.set(carPos.x + 32, carPos.y + 52, carPos.z + 24);
-    this.sunLight.target.position.copy(carPos);
+    // Keep shadow frustum smoothly locked to vehicle with texel quantization (prevents shadow flicker!)
+    const snapX = Math.round(carPos.x * 2) / 2;
+    const snapZ = Math.round(carPos.z * 2) / 2;
+    const sunOffX = this.isNightMode ? -36 : 46;
+    const sunOffY = this.isNightMode ? 48 : 38;
+    const sunOffZ = this.isNightMode ? -28 : 32;
+    this.sunLight.position.set(snapX + sunOffX, carPos.y + sunOffY, snapZ + sunOffZ);
+    this.sunLight.target.position.set(snapX, carPos.y, snapZ);
     this.sunLight.target.updateMatrixWorld();
 
     const targetPos = new THREE.Vector3();
@@ -503,11 +721,13 @@ class CrashDriveEngine {
       this.camera.position.copy(targetPos);
       this.camera.lookAt(targetLook);
     } else if (this.cameraMode === 'wheel') {
-      // Suspension close-up camera pointing at front-left wheel & coilover spring
-      targetPos.set(-2.55, 0.42, -2.15).applyQuaternion(carQuat).add(carPos);
-      targetLook.set(-0.75, -0.05, -1.2).applyQuaternion(carQuat).add(carPos);
-      this.camPosSmooth.lerp(targetPos, Math.min(1, dt * 12));
-      this.camLookSmooth.lerp(targetLook, Math.min(1, dt * 14));
+      // Close-up on front-left coilover spring, control arms, and glowing brake rotor!
+      targetPos.set(-2.45, 0.36, -2.05).applyQuaternion(carQuat).add(carPos);
+      targetLook.set(-0.78, -0.08, -1.32).applyQuaternion(carQuat).add(carPos);
+      const aPos = 1 - Math.exp(-15 * rawDt);
+      const aLook = 1 - Math.exp(-18 * rawDt);
+      this.camPosSmooth.lerp(targetPos, aPos);
+      this.camLookSmooth.lerp(targetLook, aLook);
       this.camera.position.copy(this.camPosSmooth);
       this.camera.lookAt(this.camLookSmooth);
     } else if (this.cameraMode === 'orbit') {
@@ -516,51 +736,66 @@ class CrashDriveEngine {
       const oz = Math.cos(this.orbitYaw) * Math.cos(this.orbitPitch) * this.orbitDist;
       targetPos.set(carPos.x + ox, Math.max(carPos.y + 0.4, carPos.y + oy), carPos.z + oz);
       targetLook.set(carPos.x, carPos.y + 0.55, carPos.z);
-      this.camPosSmooth.lerp(targetPos, Math.min(1, dt * 10));
+      const aPos = 1 - Math.exp(-12 * rawDt);
+      this.camPosSmooth.lerp(targetPos, aPos);
       this.camera.position.copy(this.camPosSmooth);
       this.camera.lookAt(targetLook);
     } else {
-      // Dynamic chase camera with speed-reactive distance & FOV
+      // Ultra-smooth high-speed chase camera (zero jitter via interpolated chassis + exp damping!)
       const backDir = new THREE.Vector3(0, 0, 1).applyQuaternion(carQuat);
       backDir.y = 0;
       if (backDir.lengthSq() < 0.01) backDir.set(0, 0, 1);
       backDir.normalize();
 
-      const speedDist = 6.2 + Math.min(2.2, this.speedKmh * 0.014);
+      const speedDist = 6.2 + Math.min(2.1, this.speedKmh * 0.012);
       targetPos.copy(carPos).addScaledVector(backDir, speedDist);
-      targetPos.y = carPos.y + 2.55;
+      targetPos.y = carPos.y + 2.5;
 
-      targetLook.copy(carPos).addScaledVector(backDir, -3.5);
+      targetLook.copy(carPos).addScaledVector(backDir, -3.6);
       targetLook.y = carPos.y + 0.85;
 
-      this.camPosSmooth.lerp(targetPos, Math.min(1, dt * 6.5));
-      this.camLookSmooth.lerp(targetLook, Math.min(1, dt * 9.5));
+      if (!this.camInitialized) {
+        this.camPosSmooth.copy(targetPos);
+        this.camLookSmooth.copy(targetLook);
+        this.camInitialized = true;
+      } else {
+        // Frame-rate-independent tight tracking so car stays rock-steady at 200+ km/h!
+        const posAlpha = 1 - Math.exp(-12.5 * rawDt);
+        const lookAlpha = 1 - Math.exp(-18.0 * rawDt);
+        this.camPosSmooth.lerp(targetPos, posAlpha);
+        this.camLookSmooth.lerp(targetLook, lookAlpha);
+      }
+
       this.camera.position.copy(this.camPosSmooth);
       this.camera.lookAt(this.camLookSmooth);
 
-      const targetFov = 60 + Math.min(16, this.speedKmh * 0.09);
-      if (Math.abs(this.camera.fov - targetFov) > 0.1) {
-        this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 5);
+      const targetFov = 58 + Math.min(15, this.speedKmh * 0.08);
+      if (Math.abs(this.camera.fov - targetFov) > 0.08) {
+        this.camera.fov += (targetFov - this.camera.fov) * (1 - Math.exp(-6.0 * rawDt));
         this.camera.updateProjectionMatrix();
       }
     }
 
     // Impact camera shake
     if (this.cameraShake > 0.005) {
-      this.camera.position.x += (Math.random() - 0.5) * this.cameraShake * 0.45;
-      this.camera.position.y += (Math.random() - 0.5) * this.cameraShake * 0.35;
-      this.cameraShake *= Math.pow(0.06, dt);
+      this.camera.position.x += (Math.random() - 0.5) * this.cameraShake * 0.42;
+      this.camera.position.y += (Math.random() - 0.5) * this.cameraShake * 0.32;
+      this.cameraShake *= Math.exp(-6.5 * rawDt);
     }
   }
 
   pushTelemetry(force = false) {
     const now = performance.now();
-    if (!force && now - this.lastTelemetryPush < 55) return;
+    if (!force && now - this.lastTelemetryPush < 50) return;
     this.lastTelemetryPush = now;
 
     if (!window.AndroidBridge || typeof window.AndroidBridge.onTelemetry !== 'function') return;
 
     const d = this.car.damage;
+    const engineStage = this.getEngineStage();
+    const flatTires = this.car.wheelBurst.filter(Boolean).length;
+    const brokenLights = (this.car.headlightsBroken[0] ? 1 : 0) + (this.car.headlightsBroken[1] ? 1 : 0);
+
     const payload = {
       speedKmh: Math.round(this.speedKmh),
       rpm: Math.round(this.rpm),
@@ -573,9 +808,18 @@ class CrashDriveEngine {
       damageLeft: Math.round(d.left * 100),
       damageRight: Math.round(d.right * 100),
       engineHealth: Math.round(Math.max(0, 1 - d.engine) * 100),
+      engineStage,
+      brakeTemp: Math.round(this.brakeTemp * 100),
+      radiatorLeak: d.radiator > 0.45,
+      flatTires,
+      brokenLights,
+      gearboxSlip: d.gearbox > 0.42,
+      suspension: this.car.getSuspensionCompressions().map((v) => Number(v.toFixed(2))),
       susp: this.car.getSuspensionCompressions().map((v) => Number(v.toFixed(2))),
       gForce: Number(this.gForce.toFixed(1)),
-      isWrecked: d.engine > 0.92,
+      gLat: Number(this.gLat.toFixed(2)),
+      gLong: Number(this.gLong.toFixed(2)),
+      isWrecked: engineStage === 'CRIT',
       modelStatus: this.modelStatus,
     };
     window.AndroidBridge.onTelemetry(JSON.stringify(payload));
@@ -602,44 +846,66 @@ class CrashDriveEngine {
       setVehicle: (id) => {
         this.audio.unlock();
         this.currentVehicleId = id;
+        this.brakeTemp = 0;
         this.car.spawn(
           id,
           this.spawnInfo.spawnPos,
           this.spawnInfo.spawnYaw,
           (pt, s, spd) => this.onCarImpact(pt, s, spd)
         );
+        this.car.setHeadlightsEnabled(this.headlightsOn, this.isNightMode);
         this.autoGear = 1;
+        this.snapCameraToCar();
         this.pushTelemetry(true);
       },
       setMap: (mapId) => {
         this.audio.unlock();
         this.currentMapId = mapId;
-        this.spawnInfo = this.mapBuilder.build(mapId);
+        this.brakeTemp = 0;
+        this.spawnInfo = this.mapBuilder.build(mapId, this.isNightMode);
         this.car.spawn(
           this.currentVehicleId,
           this.spawnInfo.spawnPos,
           this.spawnInfo.spawnYaw,
           (pt, s, spd) => this.onCarImpact(pt, s, spd)
         );
+        this.car.setHeadlightsEnabled(this.headlightsOn, this.isNightMode);
+        this.snapCameraToCar();
         this.pushTelemetry(true);
       },
       setCamera: (mode) => {
         this.cameraMode = mode;
       },
+      setTimeOfDay: (isNight) => {
+        this.applyTimeOfDay(!!isNight);
+        if (isNight && !this.headlightsOn) {
+          this.headlightsOn = true;
+          this.car.setHeadlightsEnabled(true, true);
+        }
+      },
+      setHeadlights: (enabled) => {
+        this.headlightsOn = !!enabled;
+        this.car.setHeadlightsEnabled(this.headlightsOn, this.isNightMode);
+      },
       repairCar: () => {
         this.audio.unlock();
+        this.brakeTemp = 0;
         this.car.repair(true);
+        this.car.setHeadlightsEnabled(this.headlightsOn, this.isNightMode);
         this.pushTelemetry(true);
       },
       resetCar: () => {
         this.audio.unlock();
+        this.brakeTemp = 0;
         this.car.spawn(
           this.currentVehicleId,
           this.spawnInfo.spawnPos,
           this.spawnInfo.spawnYaw,
           (pt, s, spd) => this.onCarImpact(pt, s, spd)
         );
+        this.car.setHeadlightsEnabled(this.headlightsOn, this.isNightMode);
         this.autoGear = 1;
+        this.snapCameraToCar();
         this.pushTelemetry(true);
       },
       setSlowMo: (enabled) => {
@@ -663,7 +929,7 @@ class CrashDriveEngine {
     requestAnimationFrame(() => this.animate());
 
     const now = performance.now();
-    const rawDt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
+    const rawDt = Math.min(0.04, Math.max(0.001, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
 
     const timeScale = this.slowMo ? 0.25 : 1.0;
@@ -671,9 +937,10 @@ class CrashDriveEngine {
     this.simTime += dt;
 
     this.stepDrivetrain(dt);
-    this.world.step(1 / 60, dt, 3);
+    // Fixed 60Hz physics step with up to 6 substeps + Cannon-es interpolation eliminates high-speed jitter!
+    this.world.step(1 / 60, dt, 6);
     this.mapBuilder.update(this.simTime);
-    this.car.syncVisuals();
+    this.car.syncVisuals(dt);
     this.updateParticles(dt);
     this.updateCamera(rawDt);
     this.renderer.render(this.scene, this.camera);

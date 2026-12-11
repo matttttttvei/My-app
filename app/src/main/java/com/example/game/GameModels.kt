@@ -7,11 +7,24 @@ enum class GearMode(val code: String) {
     D("D")
 }
 
+enum class EngineStage(val code: String, val labelRu: String) {
+    OK("OK", "НОРМА"),
+    MIN("MIN", "МИНИМУМ"),
+    MID("MID", "СРЕДНЕ"),
+    CRIT("CRIT", "КРИТИЧНЫЙ");
+
+    companion object {
+        fun fromCode(code: String): EngineStage =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: OK
+    }
+}
+
 enum class VehicleType(
     val id: String,
     val titleRu: String,
     val subtitleRu: String
 ) {
+    MODULAR("modular", "Спорт-Седан V8 (Детальный)", "25+ партов • Мотор V8 под капотом • Двери, крылья, спойлер"),
     FERRARI("ferrari", "Ferrari 458 GT", "3D GLB • Задний привод • 8800 об/мин"),
     SEDAN("sedan", "Седан Краш-Тест", "Съёмные бамперы и капот • Мягкий кузов"),
     OFFROAD("offroad", "Внедорожник 4×4", "Полный привод • Длинноходная подвеска")
@@ -22,7 +35,8 @@ enum class MapType(
     val titleRu: String,
     val subtitleRu: String
 ) {
-    PROVING("proving", "Полигон Краш-Тест", "Стена удара, трамплины, гребёнка, пресс"),
+    PROVING("proving", "Полигон Краш-Тест", "Стена удара, ангар, трамплины, гребёнка, пресс"),
+    LOOP("loop", "Кольцевая трасса", "Зацикленное шоссе 950 м • Отбойники, фонари и повороты"),
     CANYON("canyon", "Горный Серпантин", "3D-рельеф, кочки, трамплин и валуны")
 }
 
@@ -41,7 +55,7 @@ enum class CameraMode(val id: String, val labelRu: String) {
 data class TelemetryState(
     val speedKmh: Int = 0,
     val rpm: Int = 850,
-    val maxRpm: Int = 8800,
+    val maxRpm: Int = 7600,
     val gearMode: GearMode = GearMode.D,
     val autoGear: Int = 1,
     val damageTotal: Int = 0,
@@ -50,8 +64,16 @@ data class TelemetryState(
     val damageLeft: Int = 0,
     val damageRight: Int = 0,
     val engineHealth: Int = 100,
+    val engineStage: EngineStage = EngineStage.OK,
+    val brakeTemp: Int = 0,
+    val radiatorLeak: Boolean = false,
+    val flatTires: Int = 0,
+    val brokenLights: Int = 0,
+    val gearboxSlip: Boolean = false,
     val suspension: List<Float> = listOf(0.25f, 0.25f, 0.25f, 0.25f),
     val gForce: Float = 0f,
+    val gLat: Float = 0f,
+    val gLong: Float = 0f,
     val isWrecked: Boolean = false,
     val modelStatus: String = "loading"
 )
@@ -67,11 +89,13 @@ data class ControlsState(
 data class GameUiState(
     val telemetry: TelemetryState = TelemetryState(),
     val controls: ControlsState = ControlsState(),
-    val selectedVehicle: VehicleType = VehicleType.FERRARI,
+    val selectedVehicle: VehicleType = VehicleType.MODULAR,
     val selectedMap: MapType = MapType.PROVING,
     val cameraMode: CameraMode = CameraMode.CHASE,
     val isSlowMo: Boolean = false,
     val isSoundEnabled: Boolean = true,
+    val isNightMode: Boolean = false,
+    val isHeadlightsOn: Boolean = true,
     val suspensionStiffness: Float = 1.0f,
     val suspensionHeight: Float = 0.0f,
     val isEngineReady: Boolean = false,
