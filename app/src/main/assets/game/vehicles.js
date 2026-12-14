@@ -215,15 +215,16 @@ function createCrackedGlassTexture() {
   c.width = 256;
   c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = 'rgba(205, 224, 240, 0.55)';
+  // Dark smoky tinted glass base so damaged windshields & Ferrari glass never turn milky white
+  ctx.fillStyle = 'rgba(14, 22, 34, 0.42)';
   ctx.fillRect(0, 0, 256, 256);
 
   const cx = 128;
   const cy = 128;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-  for (let i = 0; i < 28; i++) {
-    const ang = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.15;
-    ctx.lineWidth = i % 3 === 0 ? 2.2 : 1.1;
+  ctx.strokeStyle = 'rgba(215, 232, 248, 0.62)';
+  for (let i = 0; i < 24; i++) {
+    const ang = (i / 24) * Math.PI * 2 + (Math.random() - 0.5) * 0.15;
+    ctx.lineWidth = i % 3 === 0 ? 1.8 : 0.9;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     let r = 0;
@@ -234,8 +235,8 @@ function createCrackedGlassTexture() {
     }
     ctx.stroke();
   }
-  for (let ring = 20; ring <= 116; ring += 22) {
-    ctx.lineWidth = 1.2;
+  for (let ring = 22; ring <= 110; ring += 24) {
+    ctx.lineWidth = 1.0;
     ctx.beginPath();
     ctx.arc(cx, cy, ring, 0, Math.PI * 2);
     ctx.stroke();
@@ -1734,24 +1735,30 @@ export class DeformableVehicle {
 
     const bodyPaintMat = new THREE.MeshStandardMaterial({
       color: 0xc81018,
-      metalness: 0.68,
-      roughness: 0.18,
-      envMapIntensity: 1.15,
+      metalness: 0.58,
+      roughness: 0.24,
+      envMapIntensity: 0.9,
       vertexColors: true,
     });
     const detailsMat = new THREE.MeshStandardMaterial({
-      color: 0xb0b8c4,
-      metalness: 0.82,
-      roughness: 0.28,
-      envMapIntensity: 0.75,
+      color: 0x7c8696,
+      metalness: 0.78,
+      roughness: 0.32,
+      envMapIntensity: 0.65,
       vertexColors: true,
     });
     const darkTrimMat = new THREE.MeshStandardMaterial({
       color: 0x1a1e26,
-      metalness: 0.3,
+      metalness: 0.32,
       roughness: 0.58,
-      envMapIntensity: 0.5,
+      envMapIntensity: 0.45,
       vertexColors: true,
+    });
+    const cabinDarkMat = new THREE.MeshStandardMaterial({
+      color: 0x181b22,
+      metalness: 0.18,
+      roughness: 0.78,
+      envMapIntensity: 0.3,
     });
     const nativeTailMat = new THREE.MeshStandardMaterial({
       color: 0x991111,
@@ -1850,14 +1857,17 @@ export class DeformableVehicle {
       child.castShadow = true;
       child.receiveShadow = true;
 
-      // Skip 108,000+ invisible interior vertices from crash deformation to keep Ferrari at silky 60 FPS!
-      const isInteriorPart =
-        meshName.includes('interior') ||
+      // Only skip strictly central cabin meshes (seats/carpet/steering wheel inside [-0.86..+0.86]).
+      // IMPORTANT: ferrari.glb's `interior_dark` (material `Interior_light`!) and `interior_light`
+      // span the FULL exterior bumper-to-bumper shell [-2.24..+2.24] just 1cm inside `body`!
+      // They MUST deform in lockstep with `body` and use dark chassis trim so they NEVER poke
+      // out as white patches when the red body panels dent inward!
+      const isCabinOnlyPart =
         meshName.includes('leather') ||
         meshName.includes('steering') ||
         meshName.includes('carpet') ||
+        meshName === 'trim' ||
         matName.includes('leather') ||
-        matName.includes('interior') ||
         matName.includes('carpet');
 
       let useVertexScrape = false;
@@ -1871,17 +1881,29 @@ export class DeformableVehicle {
       } else if (matName.includes('glass') || meshName.includes('glass')) {
         child.material = glassMat;
         if (!this.windshieldMesh) this.windshieldMesh = child;
-      } else if (matName.includes('carbon') || matName.includes('trim') || matName.includes('carpet') || matName.includes('interior_dark')) {
+      } else if (isCabinOnlyPart && (matName.includes('carpet') || matName.includes('carbon') || matName.includes('interior'))) {
+        child.material = cabinDarkMat;
+      } else if (
+        matName.includes('carbon') ||
+        matName.includes('trim') ||
+        matName.includes('interior_dark') ||
+        matName.includes('interior_light') ||
+        matName.includes('plastic_gray') ||
+        meshName.includes('interior_dark') ||
+        meshName.includes('interior_light') ||
+        meshName.includes('grills') ||
+        meshName.includes('wipers')
+      ) {
         child.material = darkTrimMat;
-        useVertexScrape = !isInteriorPart;
+        useVertexScrape = !isCabinOnlyPart;
       } else if (matName.includes('rim') || matName.includes('chrome') || matName.includes('metal')) {
         child.material = detailsMat;
-        useVertexScrape = !isInteriorPart;
+        useVertexScrape = !isCabinOnlyPart;
       } else if (child.material && child.material.envMapIntensity !== undefined) {
-        child.material.envMapIntensity = 0.6;
+        child.material.envMapIntensity = 0.55;
       }
 
-      if (!isInteriorPart) {
+      if (!isCabinOnlyPart) {
         this.registerDeformable(child, 'body', 1.18, useVertexScrape);
       }
     });
@@ -2275,6 +2297,21 @@ export class DeformableVehicle {
     this.deformAtWorldPoint(worldPt, worldNormal, strength, dvMag);
     if (this.onCollideCallback) {
       this.onCollideCallback(worldPt, strength, dvMag);
+    }
+  }
+
+  applyExternalImpact(worldPt, worldNormal, effectiveSpeed) {
+    if (!this.chassisBody || !this.chassisGroup || effectiveSpeed < 2.6) return;
+    const now = performance.now();
+    if (now - this.lastImpactTime < 55 && effectiveSpeed <= this.lastImpactSpeed * 1.15) return;
+    this.lastImpactTime = now;
+    this.lastImpactSpeed = effectiveSpeed;
+    this.deformedThisStep = true;
+
+    const strength = Math.min(1.0, (effectiveSpeed - 2.0) / 18.0);
+    this.deformAtWorldPoint(worldPt, worldNormal, strength, effectiveSpeed);
+    if (this.onCollideCallback) {
+      this.onCollideCallback(worldPt, strength, effectiveSpeed);
     }
   }
 

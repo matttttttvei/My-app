@@ -179,6 +179,460 @@ function createGantrySignTexture(title, subtitle) {
   return tex;
 }
 
+class DestructibleBrickWall {
+  constructor(scene, centerX, baseY, centerZ, cols, rows, brickMaterial, groundHeightFn = null) {
+    this.scene = scene;
+    this.cx = centerX;
+    this.baseY = baseY;
+    this.cz = centerZ;
+    this.cols = cols;
+    this.rows = rows;
+    this.groundHeightFn = groundHeightFn;
+
+    // Realistic chunky masonry brick dimensions (looks substantial at driving speed & 1 draw call!)
+    this.bw = 0.88;
+    this.bh = 0.44;
+    this.bd = 0.72;
+    this.gapX = 0.03;
+    this.gapY = 0.025;
+    this.stepX = this.bw + this.gapX;
+    this.stepY = this.bh + this.gapY;
+
+    this.count = cols * rows;
+    this.halfSpanX = (cols * this.stepX) * 0.5 + 0.5;
+    this.wallHeight = rows * this.stepY;
+
+    const geo = new THREE.BoxGeometry(this.bw, this.bh, this.bd);
+    this.mesh = new THREE.InstancedMesh(geo, brickMaterial, this.count);
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+
+    // Flat typed arrays for zero-GC 60 FPS simulation on mobile
+    // state: 0 = intact static in wall, 1 = active flying/tumbling, 2 = settled rubble (sleeping)
+    this.state = new Uint8Array(this.count);
+    this.origPx = new Float32Array(this.count);
+    this.origPy = new Float32Array(this.count);
+    this.origPz = new Float32Array(this.count);
+    this.px = new Float32Array(this.count);
+    this.py = new Float32Array(this.count);
+    this.pz = new Float32Array(this.count);
+    this.vx = new Float32Array(this.count);
+    this.vy = new Float32Array(this.count);
+    this.vz = new Float32Array(this.count);
+    this.qx = new Float32Array(this.count);
+    this.qy = new Float32Array(this.count);
+    this.qz = new Float32Array(this.count);
+    this.qw = new Float32Array(this.count);
+    this.avx = new Float32Array(this.count);
+    this.avy = new Float32Array(this.count);
+    this.avz = new Float32Array(this.count);
+    this.sleepTimer = new Float32Array(this.count);
+
+    this.activeCount = 0;
+    this.intactCount = this.count;
+    this.rubbleGrid = new Map();
+
+    // Scratch math objects (zero per-frame allocations)
+    this._dummy = new THREE.Object3D();
+    this._invCarQ = new THREE.Quaternion();
+    this._localPt = new THREE.Vector3();
+    this._qCur = new THREE.Quaternion();
+    this._qDelta = new THREE.Quaternion();
+    this._axis = new THREE.Vector3();
+
+    // Natural kiln-fired terracotta color variations per brick (multiplies with brick_diff.jpg)
+    const palette = [0xfff2ea, 0xf2dcd2, 0xe4c7bc, 0xffe9de, 0xd8b8ac, 0xf6e2d6];
+    const tmpCol = new THREE.Color();
+
+    let idx = 0;
+    for (let r = 0; r < rows; r++) {
+      const stagger = (r & 1) === 1 ? this.stepX * 0.5 : 0;
+      const rowOffset = -((cols - 1) * this.stepX) * 0.5 - this.stepX * 0.25 + stagger;
+      const y = baseY + this.bh * 0.5 + r * this.stepY;
+      for (let c = 0; c < cols; c++) {
+        const x = centerX + rowOffset + c * this.stepX;
+        const z = centerZ;
+        this.origPx[idx] = x;
+        this.origPy[idx] = y;
+        this.origPz[idx] = z;
+
+        // Subtle deterministic kiln-fired brick color variation
+        const hash = (r * 31 + c * 17) % palette.length;
+        tmpCol.setHex(palette[hash]);
+        this.mesh.setColorAt(idx, tmpCol);
+        idx++;
+      }
+    }
+    if (this.mesh.instanceColor) {
+      this.mesh.instanceColor.needsUpdate = true;
+    }
+
+    this.reset();
+    scene.add(this.mesh);
+  }
+
+  reset() {
+    this.rubbleGrid.clear();
+    this.activeCount = 0;
+    this.intactCount = this.count;
+    for (let i = 0; i < this.count; i++) {
+      this.state[i] = 0;
+      this.px[i] = this.origPx[i];
+      this.py[i] = this.origPy[i];
+      this.pz[i] = this.origPz[i];
+      this.vx[i] = 0;
+      this.vy[i] = 0;
+      this.vz[i] = 0;
+      this.qx[i] = 0;
+      this.qy[i] = 0;
+      this.qz[i] = 0;
+      this.qw[i] = 1;
+      this.avx[i] = 0;
+      this.avy[i] = 0;
+      this.avz[i] = 0;
+      this.sleepTimer[i] = 0;
+
+      this._dummy.position.set(this.px[i], this.py[i], this.pz[i]);
+      this._dummy.quaternion.set(0, 0, 0, 1);
+      this._dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, this._dummy.matrix);
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  getFloorY(x, z) {
+    return this.groundHeightFn ? this.groundHeightFn(x, z) : this.baseY;
+  }
+
+  rubbleKey(x, z) {
+    return `${Math.floor(x * 1.15)},${Math.floor(z * 1.15)}`;
+  }
+
+  wakeBrick(i, vx, vy, vz, avx, avy, avz) {
+    const prev = this.state[i];
+    if (prev === 0) {
+      this.intactCount--;
+    } else if (prev === 2) {
+      const key = this.rubbleKey(this.px[i], this.pz[i]);
+      const cur = this.rubbleGrid.get(key) || 0;
+      if (cur > 0) this.rubbleGrid.set(key, cur - 1);
+    }
+    if (prev !== 1) {
+      this.activeCount++;
+    }
+    this.state[i] = 1;
+    this.vx[i] = vx;
+    this.vy[i] = vy;
+    this.vz[i] = vz;
+    this.avx[i] = avx;
+    this.avy[i] = avy;
+    this.avz[i] = avz;
+    this.sleepTimer[i] = 0;
+  }
+
+  collapseUnsupportedAbove() {
+    // Structural masonry gravity check: any static brick with BOTH supporting bricks
+    // underneath missing caves in realistically under gravity!
+    const cols = this.cols;
+    const rows = this.rows;
+    for (let r = 1; r < rows; r++) {
+      const isOdd = (r & 1) === 1;
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c;
+        if (this.state[idx] !== 0) continue;
+
+        // Running bond: odd row brick c rests on even row bricks (c) and (c + 1);
+        // even row brick c rests on odd row bricks (c - 1) and (c).
+        const leftSupC = isOdd ? c : c - 1;
+        const rightSupC = isOdd ? c + 1 : c;
+        const leftOk = leftSupC >= 0 && leftSupC < cols && this.state[(r - 1) * cols + leftSupC] === 0;
+        const rightOk = rightSupC >= 0 && rightSupC < cols && this.state[(r - 1) * cols + rightSupC] === 0;
+
+        if (!leftOk && !rightOk) {
+          this.wakeBrick(
+            idx,
+            (Math.random() - 0.5) * 1.8,
+            -0.6 - Math.random() * 1.2,
+            (Math.random() - 0.5) * 2.2,
+            (Math.random() - 0.5) * 5.5,
+            (Math.random() - 0.5) * 4.0,
+            (Math.random() - 0.5) * 5.5
+          );
+        }
+      }
+    }
+  }
+
+  update(dt, car, onBrickShatter) {
+    let anyMoved = false;
+
+    // 1. Fast Car <-> Brick Wall collision & rubble kick check
+    if (car && car.chassisBody && car.spec) {
+      const cb = car.chassisBody;
+      const carX = cb.position.x;
+      const carY = cb.position.y;
+      const carZ = cb.position.z;
+      const carVx = cb.velocity.x;
+      const carVy = cb.velocity.y;
+      const carVz = cb.velocity.z;
+      const carSpeed = Math.hypot(carVx, carVy, carVz);
+
+      const nearWall =
+        Math.abs(carX - this.cx) < this.halfSpanX + 4.5 &&
+        Math.abs(carZ - this.cz) < 5.5 &&
+        carY < this.baseY + this.wallHeight + 3.0;
+
+      const nearRubble =
+        this.intactCount < this.count &&
+        carSpeed > 1.8 &&
+        Math.abs(carX - this.cx) < this.halfSpanX + 24 &&
+        Math.abs(carZ - this.cz) < 34;
+
+      if (nearWall || nearRubble) {
+        const [hx, hy, hz] = car.spec.chassisHalfExtents;
+        const padX = hx + this.bw * 0.52;
+        const padY = hy + this.bh * 0.65;
+        const padZ = hz + this.bd * 0.55;
+
+        this._invCarQ
+          .set(cb.quaternion.x, cb.quaternion.y, cb.quaternion.z, cb.quaternion.w)
+          .invert();
+
+        // A. Intact wall breach check
+        if (nearWall && this.intactCount > 0) {
+          let directHits = 0;
+          let sumX = 0;
+          let sumY = 0;
+          let sumZ = 0;
+
+          for (let i = 0; i < this.count; i++) {
+            if (this.state[i] !== 0) continue;
+            this._localPt.set(this.px[i] - carX, this.py[i] - carY, this.pz[i] - carZ);
+            this._localPt.applyQuaternion(this._invCarQ);
+            if (
+              Math.abs(this._localPt.x) <= padX &&
+              Math.abs(this._localPt.y) <= padY &&
+              Math.abs(this._localPt.z) <= padZ
+            ) {
+              directHits++;
+              sumX += this.px[i];
+              sumY += this.py[i];
+              sumZ += this.pz[i];
+            }
+          }
+
+          if (directHits > 0) {
+            const impactX = sumX / directHits;
+            const impactY = sumY / directHits;
+            const impactZ = sumZ / directHits;
+
+            if (carSpeed < 4.5) {
+              // Gentle low-speed tap (< 16 km/h): solid masonry wall holds firm & stops car cleanly!
+              const pushSign = carZ >= this.cz ? 1 : -1;
+              if (carVz * pushSign < 0) {
+                cb.velocity.z = pushSign * Math.min(0.8, Math.abs(carVz) * 0.12);
+                cb.velocity.x *= 0.85;
+              }
+              cb.position.z += pushSign * 0.04;
+            } else {
+              // HIGH-ENERGY BRICK WALL SHATTER!
+              const blastR = 1.15 + Math.min(2.4, carSpeed * 0.048);
+              const blastRSq = blastR * blastR;
+              let brokenNow = 0;
+
+              for (let i = 0; i < this.count; i++) {
+                if (this.state[i] !== 0) continue;
+                const dx = this.px[i] - impactX;
+                const dy = this.py[i] - impactY;
+                const dz = this.pz[i] - impactZ;
+                const dSq = dx * dx + dy * dy + dz * dz;
+
+                let isHit = dSq <= blastRSq;
+                if (!isHit) {
+                  this._localPt.set(this.px[i] - carX, this.py[i] - carY, this.pz[i] - carZ);
+                  this._localPt.applyQuaternion(this._invCarQ);
+                  isHit =
+                    Math.abs(this._localPt.x) <= padX + 0.2 &&
+                    Math.abs(this._localPt.y) <= padY + 0.15 &&
+                    Math.abs(this._localPt.z) <= padZ + 0.2;
+                }
+
+                if (isHit) {
+                  const dist = Math.sqrt(dSq) + 0.15;
+                  const prox = Math.max(0.25, 1.0 - dist / (blastR + 1.2));
+                  const scatter = (2.8 + carSpeed * 0.28) * prox;
+                  const invD = 1 / dist;
+
+                  const bvx =
+                    carVx * (0.55 + Math.random() * 0.55) * prox +
+                    dx * invD * scatter +
+                    (Math.random() - 0.5) * 4.5;
+                  const bvy =
+                    1.8 +
+                    Math.max(0, dy * invD) * scatter * 0.85 +
+                    carSpeed * (0.09 + Math.random() * 0.12) * prox +
+                    Math.random() * 2.4;
+                  const bvz =
+                    carVz * (0.58 + Math.random() * 0.58) * prox +
+                    dz * invD * scatter * 0.7 +
+                    (Math.random() - 0.5) * 4.5;
+
+                  const spin = 6 + Math.min(14, carSpeed * 0.32);
+                  this.wakeBrick(
+                    i,
+                    bvx,
+                    bvy,
+                    bvz,
+                    (Math.random() - 0.5) * spin,
+                    (Math.random() - 0.5) * spin,
+                    (Math.random() - 0.5) * spin
+                  );
+                  brokenNow++;
+                }
+              }
+
+              if (brokenNow > 0) {
+                // Unsupported bricks directly above the hole cave in under gravity!
+                this.collapseUnsupportedAbove();
+
+                // Realistic car momentum absorption proportional to masonry mass smashed
+                const retention = Math.max(0.56, 1.0 - Math.min(24, brokenNow) * 0.017);
+                cb.velocity.x *= retention;
+                cb.velocity.z *= retention;
+
+                // Inflict authentic hood/bumper deformation, sound & sparks on the car!
+                const impactWorldPt = new THREE.Vector3(impactX, impactY, impactZ);
+                const impactNormal = new THREE.Vector3(-carVx, 0.12 * carSpeed, -carVz);
+                if (impactNormal.lengthSq() < 0.001) impactNormal.set(0, 0, 1);
+                impactNormal.normalize();
+                car.applyExternalImpact(impactWorldPt, impactNormal, carSpeed * 0.72);
+
+                if (onBrickShatter) {
+                  const dustStrength = Math.min(1.0, (carSpeed - 4.0) / 28.0);
+                  onBrickShatter(impactWorldPt, Math.min(14, 4 + Math.floor(brokenNow * 0.35)), dustStrength);
+                }
+              }
+            }
+          }
+        }
+
+        // B. Interactive fallen rubble kicking when driving back over bricks
+        if (nearRubble) {
+          for (let i = 0; i < this.count; i++) {
+            if (this.state[i] === 0) continue;
+            const dx = this.px[i] - carX;
+            const dz = this.pz[i] - carZ;
+            if (dx * dx + dz * dz > 11.0) continue;
+            this._localPt.set(dx, this.py[i] - carY, dz);
+            this._localPt.applyQuaternion(this._invCarQ);
+            if (
+              Math.abs(this._localPt.x) <= padX &&
+              Math.abs(this._localPt.y) <= padY &&
+              Math.abs(this._localPt.z) <= padZ
+            ) {
+              const kick = 0.65 + Math.random() * 0.45;
+              const sidePush = this._localPt.x >= 0 ? 1 : -1;
+              this.wakeBrick(
+                i,
+                carVx * kick + sidePush * (2.2 + carSpeed * 0.18),
+                1.6 + Math.min(4.5, carSpeed * 0.14) + Math.random() * 1.4,
+                carVz * kick + (Math.random() - 0.5) * 3.0,
+                (Math.random() - 0.5) * 12,
+                (Math.random() - 0.5) * 12,
+                (Math.random() - 0.5) * 12
+              );
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Ultra-fast vectorized rigid-body physics for active flying/tumbling bricks (0 cost when idle!)
+    if (this.activeCount > 0) {
+      const gravity = 16.8;
+      const halfH = this.bh * 0.5;
+      const airDrag = Math.max(0.92, 1.0 - 0.25 * dt);
+
+      for (let i = 0; i < this.count; i++) {
+        if (this.state[i] !== 1) continue;
+
+        this.vy[i] -= gravity * dt;
+        this.vx[i] *= airDrag;
+        this.vz[i] *= airDrag;
+
+        this.px[i] += this.vx[i] * dt;
+        this.py[i] += this.vy[i] * dt;
+        this.pz[i] += this.vz[i] * dt;
+
+        // 3D tumbling orientation integration
+        const wx = this.avx[i];
+        const wy = this.avy[i];
+        const wz = this.avz[i];
+        const wMag = Math.hypot(wx, wy, wz);
+        if (wMag > 0.02) {
+          this._axis.set(wx / wMag, wy / wMag, wz / wMag);
+          this._qDelta.setFromAxisAngle(this._axis, wMag * dt);
+          this._qCur.set(this.qx[i], this.qy[i], this.qz[i], this.qw[i]);
+          this._qCur.premultiply(this._qDelta).normalize();
+          this.qx[i] = this._qCur.x;
+          this.qy[i] = this._qCur.y;
+          this.qz[i] = this._qCur.z;
+          this.qw[i] = this._qCur.w;
+        }
+
+        // Ground & 3D rubble-heap collision
+        const key = this.rubbleKey(this.px[i], this.pz[i]);
+        const stackCount = this.rubbleGrid.get(key) || 0;
+        const floorY = this.getFloorY(this.px[i], this.pz[i]) + halfH + Math.min(0.85, stackCount * this.bh * 0.62);
+
+        if (this.py[i] <= floorY) {
+          this.py[i] = floorY;
+          if (this.vy[i] < -1.1) {
+            // Crisp masonry bounce + spin kick on asphalt impact
+            this.vy[i] = -this.vy[i] * 0.24;
+            this.vx[i] *= 0.72;
+            this.vz[i] *= 0.72;
+            this.avx[i] = this.avx[i] * 0.55 + this.vz[i] * 0.55;
+            this.avy[i] *= 0.6;
+            this.avz[i] = this.avz[i] * 0.55 - this.vx[i] * 0.55;
+          } else {
+            this.vy[i] = 0;
+            const slideDrag = Math.max(0.0, 1.0 - 9.5 * dt);
+            this.vx[i] *= slideDrag;
+            this.vz[i] *= slideDrag;
+            this.avx[i] *= slideDrag;
+            this.avy[i] *= slideDrag;
+            this.avz[i] *= slideDrag;
+
+            const horizSq = this.vx[i] * this.vx[i] + this.vz[i] * this.vz[i];
+            if (horizSq < 0.06 && wMag < 0.85) {
+              this.sleepTimer[i] += dt;
+              if (this.sleepTimer[i] > 0.22) {
+                this.state[i] = 2;
+                this.activeCount--;
+                this.vx[i] = this.vy[i] = this.vz[i] = 0;
+                this.avx[i] = this.avy[i] = this.avz[i] = 0;
+                this.rubbleGrid.set(key, stackCount + 1);
+              }
+            }
+          }
+        }
+
+        this._dummy.position.set(this.px[i], this.py[i], this.pz[i]);
+        this._dummy.quaternion.set(this.qx[i], this.qy[i], this.qz[i], this.qw[i]);
+        this._dummy.updateMatrix();
+        this.mesh.setMatrixAt(i, this._dummy.matrix);
+        anyMoved = true;
+      }
+    }
+
+    if (anyMoved) {
+      this.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
 export class MapBuilder {
   constructor(scene, world, groundMaterial, defaultMaterial) {
     this.scene = scene;
@@ -193,6 +647,7 @@ export class MapBuilder {
     this.mapObjects = [];
     this.mapBodies = [];
     this.dynamicPairs = [];
+    this.destructibleWalls = [];
     this.movingObstacles = [];
     this.scenicUpdaters = [];
     this.nightLampMats = [];
@@ -218,12 +673,43 @@ export class MapBuilder {
     this.mapObjects = [];
     this.mapBodies = [];
     this.dynamicPairs = [];
+    this.destructibleWalls = [];
     this.movingObstacles = [];
     this.scenicUpdaters = [];
     this.nightLampMats = [];
     this.nightWindowMats = [];
     this.nightPointLights = [];
     this.skyDome = null;
+  }
+
+  resetDestructibles() {
+    for (const wall of this.destructibleWalls) {
+      wall.reset();
+    }
+  }
+
+  addDestructibleBrickWall(centerX, baseY, centerZ, cols, rows, brickMaterial, pillarMaterial, groundHeightFn = null) {
+    const wall = new DestructibleBrickWall(
+      this.scene,
+      centerX,
+      baseY,
+      centerZ,
+      cols,
+      rows,
+      brickMaterial,
+      groundHeightFn
+    );
+    this.mapObjects.push(wall.mesh);
+    this.destructibleWalls.push(wall);
+
+    // Solid architectural concrete/hazard side pillars framing the breakable masonry wall
+    if (pillarMaterial) {
+      const pillarOffsetX = wall.halfSpanX + 0.55;
+      const pillarH = wall.wallHeight + 0.35;
+      this.addStaticBox(1.5, pillarH, 1.5, centerX - pillarOffsetX, baseY + pillarH * 0.5, centerZ, 0, 0, 0, pillarMaterial);
+      this.addStaticBox(1.5, pillarH, 1.5, centerX + pillarOffsetX, baseY + pillarH * 0.5, centerZ, 0, 0, 0, pillarMaterial);
+    }
+    return wall;
   }
 
   setNightMode(isNight) {
@@ -709,8 +1195,8 @@ export class MapBuilder {
     const runwayNor = loadPhotoTex(this.texLoader, 'asphalt_nor.jpg', 2, 32, false);
     const hazardTex = createHazardTexture();
 
-    const brickTex = loadPhotoTex(this.texLoader, 'brick_diff.jpg', 5, 2, true);
-    const brickNor = loadPhotoTex(this.texLoader, 'brick_nor.jpg', 5, 2, false);
+    const brickTex = loadPhotoTex(this.texLoader, 'brick_diff.jpg', 0.45, 0.25, true);
+    const brickNor = loadPhotoTex(this.texLoader, 'brick_nor.jpg', 0.45, 0.25, false);
 
     const concreteTex = loadPhotoTex(this.texLoader, 'concrete_diff.jpg', 2, 1, true);
     const concreteNor = loadPhotoTex(this.texLoader, 'concrete_nor.jpg', 2, 1, false);
@@ -859,9 +1345,8 @@ export class MapBuilder {
       this.addPineTree(gx, -0.1, gz, 1.0 + (Math.abs(gx + gz) % 3) * 0.25, true);
     }
 
-    // 1. Massive head-on Crash-Test Brick Wall at z = -128
-    this.addStaticBox(22, 5.5, 3.2, 0, 2.75, -128, 0, 0, 0, brickWallMat);
-    this.addStaticBox(22.2, 1.1, 3.4, 0, 0.55, -128, 0, 0, 0, hazardMat);
+    // 1. Destructible Head-On Crash-Test Brick Wall at z = -128 (162 real 3D bricks in 1 InstancedMesh draw call!)
+    this.addDestructibleBrickWall(0, 0, -128, 18, 9, brickWallMat, hazardMat);
 
     // 2. Suspension Washboard / Speed-Bump Gauntlet (left lane x = -22)
     for (let i = 0; i < 14; i++) {
@@ -1307,16 +1792,27 @@ export class MapBuilder {
       this.addPineTree(tx, heightFn(tx, tz) - 0.3, tz, 0.9 + (Math.abs(tx + tz) % 3) * 0.25, true);
     }
 
+    const canyonBrickTex = loadPhotoTex(this.texLoader, 'brick_diff.jpg', 0.45, 0.25, true);
+    const canyonBrickNor = loadPhotoTex(this.texLoader, 'brick_nor.jpg', 0.45, 0.25, false);
+    const canyonBrickMat = new THREE.MeshStandardMaterial({
+      map: canyonBrickTex,
+      normalMap: canyonBrickNor,
+      normalScale: new THREE.Vector2(1.3, 1.3),
+      roughness: 0.88,
+    });
     const wz = -108;
-    this.addStaticBox(16, 4.5, 2.5, 0, heightFn(0, wz) + 2.2, wz, 0, 0, 0, hazardMat);
+    this.addDestructibleBrickWall(0, heightFn(0, wz), wz, 14, 8, canyonBrickMat, hazardMat, heightFn);
 
     return { spawnPos: new THREE.Vector3(0, 1.8, 4), spawnYaw: 0 };
   }
 
-  update(timeSeconds) {
+  update(timeSeconds, dt = 1 / 60, car = null, onBrickShatter = null) {
     for (const pair of this.dynamicPairs) {
       pair.mesh.position.copy(pair.body.interpolatedPosition);
       pair.mesh.quaternion.copy(pair.body.interpolatedQuaternion);
+    }
+    for (const wall of this.destructibleWalls) {
+      wall.update(dt, car, onBrickShatter);
     }
     for (const obs of this.movingObstacles) {
       obs.update(timeSeconds);

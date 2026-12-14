@@ -319,6 +319,39 @@ class CrashDriveEngine {
       opacity: 0.35,
       depthWrite: false,
     });
+    this.brickDustMat = new THREE.MeshBasicMaterial({
+      color: 0xb95c43,
+      transparent: true,
+      opacity: 0.56,
+      depthWrite: false,
+    });
+  }
+
+  spawnBrickDust(worldPt, count, strength) {
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length > 130) break;
+      const mat = this.brickDustMat.clone();
+      const mesh = new THREE.Mesh(this.smokeGeo, mat);
+      mesh.position.set(
+        worldPt.x + (Math.random() - 0.5) * 2.6,
+        Math.max(0.4, worldPt.y + (Math.random() - 0.3) * 1.8),
+        worldPt.z + (Math.random() - 0.5) * 1.2
+      );
+      mesh.scale.setScalar(0.85 + strength * 0.75);
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        vel: new THREE.Vector3(
+          (Math.random() - 0.5) * (3.5 + strength * 4.5),
+          1.4 + Math.random() * (2.6 + strength * 2.4),
+          (Math.random() - 0.5) * (3.5 + strength * 4.5)
+        ),
+        life: 0.85 + Math.random() * 0.55,
+        maxLife: 1.4,
+        gravity: 0.9,
+        isSmoke: true,
+      });
+    }
   }
 
   spawnSparks(worldPt, count, strength) {
@@ -1068,6 +1101,7 @@ class CrashDriveEngine {
         this.gLat = 0;
         this.gLong = 0;
         if (this.gearMode === 'P') this.gearMode = 'D';
+        this.mapBuilder.resetDestructibles();
         this.car.spawn(
           this.currentVehicleId,
           this.spawnInfo.spawnPos,
@@ -1112,7 +1146,9 @@ class CrashDriveEngine {
     // Fixed 60Hz physics step with up to 4 substeps keeps high-speed (180-240 km/h) wall collisions crisp
     this.world.step(1 / 60, dt, 4);
     this.car.checkPostStepImpact(dt);
-    this.mapBuilder.update(this.simTime);
+    this.mapBuilder.update(this.simTime, dt, this.car, (pt, count, str) =>
+      this.spawnBrickDust(pt, count, str)
+    );
     this.car.syncVisuals(dt);
     this.updateParticles(dt);
     this.updateCamera(rawDt);
