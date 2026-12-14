@@ -1108,8 +1108,10 @@ class CrashDriveEngine {
     this.simTime += dt;
 
     this.stepDrivetrain(dt);
-    // Fixed 60Hz physics step capped at 3 substeps prevents FPS spiral-of-death on mobile CPUs
-    this.world.step(1 / 60, dt, 3);
+    this.car.beginPhysicsStep();
+    // Fixed 60Hz physics step with up to 4 substeps keeps high-speed (180-240 km/h) wall collisions crisp
+    this.world.step(1 / 60, dt, 4);
+    this.car.checkPostStepImpact(dt);
     this.mapBuilder.update(this.simTime);
     this.car.syncVisuals(dt);
     this.updateParticles(dt);

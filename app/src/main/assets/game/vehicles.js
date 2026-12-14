@@ -581,6 +581,8 @@ export class DeformableVehicle {
 
     this.stiffnessScale = 1.0;
     this.heightOffset = 0.0;
+    this.preStepVel = new CANNON.Vec3();
+    this.deformedThisStep = false;
 
     this.resetDamageState();
   }
@@ -602,6 +604,8 @@ export class DeformableVehicle {
     this.wheelBentSteer = 0;
     this.headlightsBroken = [false, false];
     this.lastImpactTime = 0;
+    this.lastImpactSpeed = 0;
+    this.deformedThisStep = false;
   }
 
   clearDebris() {
@@ -2217,43 +2221,73 @@ export class DeformableVehicle {
     }
   }
 
+  beginPhysicsStep() {
+    if (this.chassisBody) {
+      this.preStepVel.copy(this.chassisBody.velocity);
+    } else {
+      this.preStepVel.set(0, 0, 0);
+    }
+    this.deformedThisStep = false;
+  }
+
+  checkPostStepImpact(dt) {
+    if (this.deformedThisStep || !this.chassisBody || !this.chassisGroup) return;
+    // Safety net: if a high-speed wall/terrain slam occurred while already in contact
+    // (so Cannon-es skipped first-contact collide event), detect the sudden shock impulse!
+    const v = this.chassisBody.velocity;
+    const pre = this.preStepVel;
+    // Subtract expected freefall gravity delta on Y so jumps/drops don't false-trigger
+    const dvx = v.x - pre.x;
+    const dvy = v.y - (pre.y - 16.8 * dt);
+    const dvz = v.z - pre.z;
+    const dvMag = Math.hypot(dvx, dvy, dvz);
+    // Max possible braking in a single frame is ~0.7 m/s; >8.5 m/s instantaneous delta-V is always a hard crash!
+    if (dvMag < 8.5) return;
+
+    const now = performance.now();
+    if (now - this.lastImpactTime < 55 && dvMag <= this.lastImpactSpeed * 1.15) return;
+    this.lastImpactTime = now;
+    this.lastImpactSpeed = dvMag;
+    this.deformedThisStep = true;
+
+    // World normal points along impulse direction (from wall INTO chassis)
+    const worldNormal = new THREE.Vector3(dvx, dvy, dvz).normalize();
+
+    // Sync visual transform to exact physics body before computing contact point on chassis skin
+    const bp = this.chassisBody.position;
+    const bq = this.chassisBody.quaternion;
+    this.chassisGroup.position.set(bp.x, bp.y, bp.z);
+    this.chassisGroup.quaternion.set(bq.x, bq.y, bq.z, bq.w);
+    this.chassisGroup.updateMatrixWorld(true);
+
+    const invChassis = this.chassisGroup.matrixWorld.clone().invert();
+    const localNormal = worldNormal.clone().transformDirection(invChassis).normalize();
+    const [hx, hy, hz] = this.spec.chassisHalfExtents;
+    // Contact point is on the outer chassis face opposite the inward normal
+    const localPt = new THREE.Vector3(
+      -localNormal.x * hx,
+      Math.max(-hy * 0.4, Math.min(hy * 1.1, -localNormal.y * hy)),
+      -localNormal.z * hz
+    );
+    const worldPt = localPt.applyMatrix4(this.chassisGroup.matrixWorld);
+
+    const strength = Math.min(1.0, (dvMag - 2.0) / 18.0);
+    this.deformAtWorldPoint(worldPt, worldNormal, strength, dvMag);
+    if (this.onCollideCallback) {
+      this.onCollideCallback(worldPt, strength, dvMag);
+    }
+  }
+
   handleCollision(event) {
     const now = performance.now();
-    if (now - this.lastImpactTime < 60) return;
-
     const contact = event.contact;
-    const impactSpeed = Math.abs(contact.getImpactVelocityAlongNormal());
-    if (impactSpeed < 3.0) return;
+    if (!contact || !this.chassisBody) return;
 
-    // REALISTIC MASS-WEIGHTED IMPACT ENERGY:
-    // Hitting a lightweight barrel (24 kg) or wooden crate (42 kg) will NOT break the engine!
-    const otherBody = contact.bi === this.chassisBody ? contact.bj : contact.bi;
-    const otherMass = otherBody ? otherBody.mass : 0;
-    const massFactor =
-      otherMass <= 0
-        ? 1.0 // Static concrete/brick wall, hangar, guardrail, pillar, terrain
-        : Math.min(1.0, otherMass / (otherMass + this.spec.mass * 0.48));
-
-    const effectiveSpeed = impactSpeed * massFactor;
-    if (effectiveSpeed < 2.4) {
-      // Lightweight prop hit (e.g. barrel): tiny metallic thud & sparks only, NO engine/body break!
-      if (impactSpeed > 7.0 && this.onCollideCallback) {
-        this.lastImpactTime = now;
-        const pt = new THREE.Vector3(
-          this.chassisBody.position.x + (contact.bi === this.chassisBody ? contact.ri.x : contact.rj.x),
-          this.chassisBody.position.y + (contact.bi === this.chassisBody ? contact.ri.y : contact.rj.y),
-          this.chassisBody.position.z + (contact.bi === this.chassisBody ? contact.ri.z : contact.rj.z)
-        );
-        this.onCollideCallback(pt, 0.12, impactSpeed);
-      }
-      return;
-    }
-
-    this.lastImpactTime = now;
-
+    const isBi = contact.bi === this.chassisBody;
+    const otherBody = isBi ? contact.bj : contact.bi;
     const worldPt = new THREE.Vector3();
     const worldNormal = new THREE.Vector3(contact.ni.x, contact.ni.y, contact.ni.z);
-    if (contact.bi === this.chassisBody) {
+    if (isBi) {
       worldPt.set(
         this.chassisBody.position.x + contact.ri.x,
         this.chassisBody.position.y + contact.ri.y,
@@ -2268,7 +2302,51 @@ export class DeformableVehicle {
       );
     }
 
-    const strength = Math.min(1.0, (effectiveSpeed - 2.2) / 24.0);
+    // Combine Cannon-es contact normal velocity with pre-step approach velocity along inward normal
+    // so multi-substep high-speed impacts (120-240 km/h) never under-report crash energy!
+    const normalVel = Math.abs(contact.getImpactVelocityAlongNormal());
+    const otherVx = otherBody ? otherBody.velocity.x : 0;
+    const otherVy = otherBody ? otherBody.velocity.y : 0;
+    const otherVz = otherBody ? otherBody.velocity.z : 0;
+    const relVx = this.preStepVel.x - otherVx;
+    const relVy = this.preStepVel.y - otherVy;
+    const relVz = this.preStepVel.z - otherVz;
+    const preStepApproach = Math.max(
+      0,
+      -(relVx * worldNormal.x + relVy * worldNormal.y + relVz * worldNormal.z)
+    );
+    const impactSpeed = Math.max(normalVel, preStepApproach);
+    if (impactSpeed < 3.0) return;
+
+    // REALISTIC MASS-WEIGHTED IMPACT ENERGY:
+    // Hitting a lightweight barrel (24 kg) or wooden crate (42 kg) will NOT break the engine!
+    const otherMass = otherBody ? otherBody.mass : 0;
+    const massFactor =
+      otherMass <= 0
+        ? 1.0 // Static concrete/brick wall, hangar, guardrail, pillar, terrain
+        : Math.min(1.0, otherMass / (otherMass + this.spec.mass * 0.48));
+
+    const effectiveSpeed = impactSpeed * massFactor;
+    if (effectiveSpeed < 2.4) {
+      // Lightweight prop hit (e.g. barrel): tiny metallic thud & sparks only, NO engine/body break
+      // and do NOT arm cooldown so smashing a barrel right in front of a wall still crushes on the wall!
+      if (impactSpeed > 7.0 && now - this.lastImpactTime > 80 && this.onCollideCallback) {
+        this.onCollideCallback(worldPt, 0.12, impactSpeed);
+      }
+      return;
+    }
+
+    // Strength-aware cooldown: never let an earlier low-speed corner contact in the same frame
+    // block a massive high-speed frontal wall contact in the next contact point or substep!
+    if (now - this.lastImpactTime < 55 && effectiveSpeed <= this.lastImpactSpeed * 1.15) {
+      return;
+    }
+
+    this.lastImpactTime = now;
+    this.lastImpactSpeed = effectiveSpeed;
+    this.deformedThisStep = true;
+
+    const strength = Math.min(1.0, (effectiveSpeed - 2.0) / 18.0);
     this.deformAtWorldPoint(worldPt, worldNormal, strength, effectiveSpeed);
 
     if (this.onCollideCallback) {
@@ -2278,17 +2356,34 @@ export class DeformableVehicle {
 
   deformAtWorldPoint(worldPoint, worldNormal, strength, effectiveSpeed) {
     if (!this.chassisGroup) return;
+
+    // CRITICAL FIX: During world.step(), chassisGroup still holds the PREVIOUS frame's interpolated position.
+    // At 150-240 km/h, chassisBody moves 1-2.5 meters ahead inside physics substeps!
+    // Sync chassisGroup to the exact live physics body transform BEFORE transforming worldPoint to local space!
+    if (this.chassisBody) {
+      const bp = this.chassisBody.position;
+      const bq = this.chassisBody.quaternion;
+      this.chassisGroup.position.set(bp.x, bp.y, bp.z);
+      this.chassisGroup.quaternion.set(bq.x, bq.y, bq.z, bq.w);
+    }
     this.chassisGroup.updateMatrixWorld(true);
 
     const localImpact = this.chassisGroup.worldToLocal(worldPoint.clone());
 
-    // Progressive zone damage
-    const addDmg = strength * 0.42;
+    // Clamp deep high-speed penetration points onto the vehicle's actual outer body extents
+    // so extreme-speed crashes always center the crumple zone squarely on the sheet metal!
+    const [hx, hy, hz] = this.spec.chassisHalfExtents;
+    localImpact.x = Math.max(-hx * 1.06, Math.min(hx * 1.06, localImpact.x));
+    localImpact.y = Math.max(-hy * 0.85, Math.min(hy * 1.55, localImpact.y));
+    localImpact.z = Math.max(-hz * 1.04, Math.min(hz * 1.04, localImpact.z));
+
+    // Progressive zone damage (boosted on high-speed impacts for unmistakable BeamNG crumpling)
+    const addDmg = strength * 0.52;
     if (localImpact.z < -0.95) {
       this.damage.front = Math.min(1, this.damage.front + addDmg * 1.15);
       // Engine & radiator only take damage from genuinely solid impacts (effectiveSpeed >= 6.5 m/s)
       if (effectiveSpeed >= 6.5) {
-        const engHit = Math.min(0.45, ((effectiveSpeed - 6.0) / 26.0) * 0.65);
+        const engHit = Math.min(0.48, ((effectiveSpeed - 6.0) / 24.0) * 0.68);
         this.damage.engine = Math.min(1, this.damage.engine + engHit);
         this.damage.radiator = Math.min(1, this.damage.radiator + engHit * 1.15);
         if (effectiveSpeed > 13.0) {
@@ -2385,10 +2480,11 @@ export class DeformableVehicle {
 
     // Ultra-fast scalar chassis-space BeamNG 3D mesh crumpling (25x faster on 50k+ vertex GLB meshes like Ferrari!)
     const isGlbCar = this.spec.id === 'ferrari' || this.spec.id === 'drift' || this.spec.id === 'truck';
-    const radius = isGlbCar ? 1.12 + strength * 1.18 : 0.84 + strength * 0.88;
+    const highSpeedBoost = Math.min(1.48, 1.0 + Math.max(0, effectiveSpeed - 18.0) / 36.0);
+    const radius = (isGlbCar ? 1.15 + strength * 1.25 : 0.88 + strength * 0.96) * highSpeedBoost;
     const radiusSq = radius * radius;
-    const maxPush = isGlbCar ? 0.36 + strength * 0.74 : 0.22 + strength * 0.48;
-    const falloffPow = isGlbCar ? 1.3 : 1.7;
+    const maxPush = (isGlbCar ? 0.38 + strength * 0.80 : 0.24 + strength * 0.56) * highSpeedBoost;
+    const falloffPow = isGlbCar ? 1.25 : 1.55;
 
     const invChassisMatrix = this.chassisGroup.matrixWorld.clone().invert();
     const localNormal = worldNormal
